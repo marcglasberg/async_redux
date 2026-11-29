@@ -17,7 +17,6 @@ void main() {
         expect((await store.dispatchAndWait(duplicate)).isDispatchAborted, isTrue);
         expect(duplicate.events, ['abort']);
         expect(store.dispatchCount, 1);
-        expect(store.internalMixinProps.nonReentrantKeySet, hasLength(1));
         gate.complete();
         await pending;
         expect(first.events, [
@@ -31,7 +30,6 @@ void main() {
         expect(first.status.isCompleted, isTrue);
         expect(first.status.isCompletedOk, !fail);
         expect(first.status.wrappedError, isNull); // wrapError swallows the error.
-        expect(store.internalMixinProps.nonReentrantKeySet, isEmpty);
         expect((await store.dispatchAndWait(duplicate)).isCompletedOk, isTrue);
         expect(store.state, fail ? 1 : 2);
       });
@@ -44,7 +42,6 @@ void main() {
     final action = _Action(callSuper: true)..abort = true;
     expect((await store.dispatchAndWait(action)).isDispatchAborted, isTrue);
     expect(action.events, ['abort']);
-    expect(store.internalMixinProps.nonReentrantKeySet, isEmpty);
     expect((await store.dispatchAndWait(_Action())).isCompletedOk, isTrue);
   });
 
@@ -60,7 +57,6 @@ void main() {
       async.elapse(Duration.zero);
       expect(errors, hasLength(1));
       expect(errors.single.toString(), contains('after failed'));
-      expect(store.internalMixinProps.nonReentrantKeySet, isEmpty);
       final next = _Action();
       store.dispatch(next);
       async.flushMicrotasks();

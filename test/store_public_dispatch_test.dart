@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:async_redux/async_redux.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/props_probe.dart';
+
 // Completion callbacks are intentional: these tests inspect pending dispatches.
 // ignore_for_file: async_redux_lints/then_on_dispatch_and_wait
 
@@ -21,14 +23,12 @@ void main() {
   test('defineState is immediate and silent to every action observer', () async {
     final observer = _Observer();
     final persistor = _Persistor();
-    final cloud = _Persistor();
     final store = Store<int>(
       initialState: 0,
       syncStream: true,
       actionObservers: [observer],
       stateObservers: [_StateObserver(observer)],
       persistor: persistor,
-      cloudSync: cloud,
     );
     final events = <int>[];
     final subscription = store.onChange.listen(events.add);
@@ -48,7 +48,6 @@ void main() {
     expect(events, isEmpty);
     expect(observer.calls, 0);
     expect(persistor.writes, isEmpty);
-    expect(cloud.writes, isEmpty);
     expect(store.dispatchCount, 0);
     expect(store.reduceCount, 0);
     expect(store.actionsInProgress(), isEmpty);
@@ -217,7 +216,7 @@ void main() {
     store.shutdown();
     expect(store.isShutdown, isTrue);
     expect(store.stateTimestamp, same(timestamp));
-    expect(store.prop<int>('kept'), 1);
+    expect(PropsProbe(store).read<int>('kept'), 1);
     expect(store.dispatchSync(_Increment(1)).isDispatchAborted, isTrue);
     expect((await store.dispatchAndWait(_HeldIncrement(1))).isDispatchAborted, isTrue);
     final batch = <ReduxAction<int>>[_Increment(1), _HeldIncrement(1)];

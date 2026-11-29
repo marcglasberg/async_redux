@@ -186,7 +186,7 @@ class A extends ReduxAction<AppState> {
   AppState? reduce() {
     setProp('timer', Timer(Duration(seconds: 1), () {}));
     setProp('subscription', stream.listen((_) {}));
-    store.setProp('other', (Timer(Duration(seconds: 1), () {})));
+    this.setProp('other', (Timer(Duration(seconds: 1), () {})));
     return null;
   }
 }

@@ -1,8 +1,9 @@
 import 'dart:async';
 
 import 'package:async_redux/async_redux.dart';
-import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/props_probe.dart';
 
 void main() {
   group('Store construction and injected values', () {
@@ -13,14 +14,14 @@ void main() {
       expect(first.environment, isNull);
       expect(first.configuration, isNull);
       expect(first.dependencies, isNull);
-      expect(first.props, isEmpty);
       expect(first.dispatchCount, 0);
       expect(first.reduceCount, 0);
+      expect(PropsProbe(first).snapshot, isEmpty);
       expect(first.isShutdown, isFalse);
       expect(first.errors, isEmpty);
       expect(first.internalHasErrors, isFalse);
-      first.setProp('first', 1);
-      expect(second.props, isEmpty);
+      PropsProbe(first).write('first', 1);
+      expect(PropsProbe(second).snapshot, isEmpty);
       await first.teardown();
       await second.teardown();
     });
@@ -44,8 +45,8 @@ void main() {
             expect(store.environment, same(environment));
             expect(store.configuration, isNull);
             expect(store.dependencies, isNull);
-            expect(store.prop<int>('seed'), 10);
-            store.setProp('configured', true);
+            expect(PropsProbe(store).read<int>('seed'), 10);
+            PropsProbe(store).write('configured', true);
             return configuration;
           },
           dependencies: (store) {
@@ -54,7 +55,7 @@ void main() {
             expect(store.configuration, same(configuration));
             expect(store.environment, same(environment));
             expect(store.dependencies, isNull);
-            expect(store.prop<bool>('configured'), isTrue);
+            expect(PropsProbe(store).read<bool>('configured'), isTrue);
             return dependencies;
           },
         );
@@ -138,36 +139,37 @@ void main() {
       final value = <int>[1];
       final initial = <Object?, Object?>{'value': value, null: 'null key'};
       final store = Store<int>(initialState: 0, props: initial);
-      expect(store.props, isNot(same(initial)));
-      expect(store.prop<List<int>>('value'), same(value));
-      expect(store.prop<String>(null), 'null key');
+      expect(PropsProbe(store).snapshot, isNot(same(initial)));
+      expect(PropsProbe(store).read<List<int>>('value'), same(value));
+      expect(PropsProbe(store).read<String>(null), 'null key');
       initial['external'] = true;
       initial.remove('value');
-      expect(store.props.containsKey('external'), isFalse);
-      expect(store.prop<List<int>>('value'), same(value));
-      store.setProp('internal', true);
+      expect(PropsProbe(store).snapshot.containsKey('external'), isFalse);
+      expect(PropsProbe(store).read<List<int>>('value'), same(value));
+      PropsProbe(store).write('internal', true);
       expect(initial.containsKey('internal'), isFalse);
       value.add(2);
-      expect(store.prop<List<int>>('value'), [1, 2]);
+      expect(PropsProbe(store).read<List<int>>('value'), [1, 2]);
       await store.teardown();
     });
 
-    test('props is a live map and setProp replaces values without notifying', () async {
+    test('action props replace values without notifying', () async {
       final store = Store<int>(initialState: 0, syncStream: true);
+      final action = PropsProbe(store);
+      final dispatchCount = store.dispatchCount;
+      final reduceCount = store.reduceCount;
       final changes = <int>[];
       final subscription = store.onChange.listen(changes.add);
-      final props = store.props;
-      props['direct'] = 'visible';
-      expect(store.prop<String>('direct'), 'visible');
-      store.setProp('direct', 42);
-      expect(props['direct'], 42);
-      store.setProp(null, null);
-      expect(props.containsKey(null), isTrue);
-      expect(store.prop<Object?>(null), isNull);
-      expect(store.props, same(props));
+      action.write('direct', 'visible');
+      expect(action.read<String>('direct'), 'visible');
+      action.write('direct', 42);
+      expect(action.read<int>('direct'), 42);
+      action.write(null, null);
+      expect(action.snapshot.containsKey(null), isTrue);
+      expect(action.read<Object?>(null), isNull);
       expect(store.state, 0);
-      expect(store.dispatchCount, 0);
-      expect(store.reduceCount, 0);
+      expect(store.dispatchCount, dispatchCount);
+      expect(store.reduceCount, reduceCount);
       expect(changes, isEmpty);
       await subscription.cancel();
       await store.teardown();
@@ -175,13 +177,13 @@ void main() {
 
     test('typed reads reject wrong types and missing non-null values', () async {
       final store = Store<int>(initialState: 0, props: {'value': 42, 'null': null});
-      expect(store.prop<int>('value'), 42);
-      expect(store.prop<num>('value'), 42);
-      expect(store.prop<int?>('missing'), isNull);
-      expect(store.prop<int?>('null'), isNull);
-      expect(() => store.prop<String>('value'), throwsA(isA<TypeError>()));
-      expect(() => store.prop<int>('missing'), throwsA(isA<TypeError>()));
-      expect(() => store.prop<int>('null'), throwsA(isA<TypeError>()));
+      expect(PropsProbe(store).read<int>('value'), 42);
+      expect(PropsProbe(store).read<num>('value'), 42);
+      expect(PropsProbe(store).read<int?>('missing'), isNull);
+      expect(PropsProbe(store).read<int?>('null'), isNull);
+      expect(() => PropsProbe(store).read<String>('value'), throwsA(isA<TypeError>()));
+      expect(() => PropsProbe(store).read<int>('missing'), throwsA(isA<TypeError>()));
+      expect(() => PropsProbe(store).read<int>('null'), throwsA(isA<TypeError>()));
       await store.teardown();
     });
 
@@ -196,7 +198,7 @@ void main() {
       final consumer = _Consumer();
       final sink = _Sink();
       const stream = Stream<int>.empty();
-      store.props.addAll({
+      <Object?, Object?>{
         'timer': timer,
         'future': future.future,
         'subscription': subscription,
@@ -205,20 +207,21 @@ void main() {
         'ordinary': 42,
         'null': null,
         'stream': stream,
-      });
-      store.disposeProps();
+      }.forEach(PropsProbe(store).write);
+      PropsProbe(store).disposeAll();
       expect(timer.isActive, isFalse);
       expect(cancelled, isTrue);
       expect(consumer.closes, 1);
       expect(sink.closes, 1);
-      expect(store.props, {'ordinary': 42, 'null': null, 'stream': stream});
+      expect(PropsProbe(store).snapshot,
+          {'ordinary': 42, 'null': null, 'stream': stream});
       // Ignoring a Future must handle eventual errors, not merely remove its key.
       future.completeError(StateError('disposed future'));
       controller.add(1);
       await pumpEventQueue();
       expect(received, isEmpty);
       await subscription.cancel();
-      store.disposeProps();
+      PropsProbe(store).disposeAll();
       expect(consumer.closes, 1);
       expect(sink.closes, 1);
       await controller.close();
@@ -235,7 +238,7 @@ void main() {
           props: {'keep': retained, 'remove': removed, 'ordinary': 42, null: null},
         );
         final visited = <Object?, Object?>{};
-        store.disposeProps(({key, value}) {
+        PropsProbe(store).disposeAll(({key, value}) {
           visited[key] = value;
           return key != 'keep';
         });
@@ -247,8 +250,8 @@ void main() {
         });
         expect(retained.closes, 0);
         expect(removed.closes, 1);
-        expect(store.props, {'keep': retained});
-        store.disposeProps();
+        expect(PropsProbe(store).snapshot, {'keep': retained});
+        PropsProbe(store).disposeAll();
         expect(retained.closes, 1);
         await store.teardown();
       },
@@ -257,11 +260,11 @@ void main() {
     test('false predicate retains every value and resource', () async {
       final sink = _Sink();
       final store = Store<int>(initialState: 0, props: {'sink': sink, null: 42});
-      store.disposeProps(({key, value}) => false);
-      expect(store.props, {'sink': sink, null: 42});
+      PropsProbe(store).disposeAll(({key, value}) => false);
+      expect(PropsProbe(store).snapshot, {'sink': sink, null: 42});
       expect(sink.closes, 0);
-      store.disposeProps(({key, value}) => true);
-      expect(store.props, isEmpty);
+      PropsProbe(store).disposeAll(({key, value}) => true);
+      expect(PropsProbe(store).snapshot, isEmpty);
       expect(sink.closes, 1);
       await store.teardown();
     });
@@ -273,17 +276,17 @@ void main() {
         initialState: 0,
         props: {_Key(1): removed, _Key(2): retained, null: 42},
       );
-      store.disposeProp(_Key(1));
+      PropsProbe(store).disposeOne(_Key(1));
       expect(removed.closes, 1);
       expect(retained.closes, 0);
-      expect(store.props.containsKey(_Key(1)), isFalse);
-      expect(store.prop<_Sink>(_Key(2)), same(retained));
-      store.disposeProp(_Key(1));
-      store.disposeProp('absent');
+      expect(PropsProbe(store).snapshot.containsKey(_Key(1)), isFalse);
+      expect(PropsProbe(store).read<_Sink>(_Key(2)), same(retained));
+      PropsProbe(store).disposeOne(_Key(1));
+      PropsProbe(store).disposeOne('absent');
       expect(removed.closes, 1);
-      store.disposeProp(null);
-      expect(store.props.containsKey(null), isFalse);
-      store.disposeProps();
+      PropsProbe(store).disposeOne(null);
+      expect(PropsProbe(store).snapshot.containsKey(null), isFalse);
+      PropsProbe(store).disposeAll();
       await store.teardown();
     });
 
@@ -292,88 +295,36 @@ void main() {
       final sink = _Sink(error: error);
       final store = Store<int>(initialState: 0, props: {'sink': sink});
       expect(
-        () => store.disposeProps(({key, value}) => throw error),
+        () => PropsProbe(store).disposeAll(({key, value}) => throw error),
         throwsA(same(error)),
       );
       expect(sink.closes, 0);
-      expect(() => store.disposeProp('sink'), throwsA(same(error)));
-      expect(store.prop<_Sink>('sink'), same(sink));
+      await expectLater(PropsProbe(store).disposeOne('sink'), throwsA(same(error)));
+      expect(PropsProbe(store).read<Object?>('sink'), isNull);
       expect(sink.closes, 1);
-      store.props.clear();
+      PropsProbe(store).write('sink', null);
       await store.teardown();
     });
   });
 
   group('Store mixin properties', () {
-    test('mixin storage is stable per store and isolated between stores', () async {
+    test('mixin locks are isolated between stores', () async {
       final first = Store<int>(initialState: 0);
       final second = Store<int>(initialState: 0);
-      final props = first.internalMixinProps;
-      expect(first.internalMixinProps, same(props));
-      expect(second.internalMixinProps, isNot(same(props)));
-      props.nonReentrantKeySet.add('key');
-      expect(second.internalMixinProps.nonReentrantKeySet, isEmpty);
+      final gate = Completer<void>();
+      final pending = first.dispatchAndWait(_Locked(gate.future));
+      final duplicate = _Locked(Future.value());
+      first.dispatch(duplicate);
+      expect(duplicate.status.isDispatchAborted, isTrue);
+      expect((await second.dispatchAndWait(_Locked(Future.value())))
+          .isCompletedOk, isTrue);
+      gate.complete();
+      await pending;
+      expect((await first.dispatchAndWait(_Locked(Future.value())))
+          .isCompletedOk, isTrue);
       await first.teardown();
       await second.teardown();
     });
-
-    test(
-      'clear releases locks, cancels polling, discards queues and clears failures',
-      () {
-        fakeAsync((async) {
-          final store = Store<int>(initialState: 0, props: {'ordinary': 'retained'});
-          store.dispatchSync(_Fail());
-          expect(store.isFailed(_Fail), isTrue);
-          final props = store.internalMixinProps;
-          props.throttleLockMap['a'] = DateTime.utc(2020);
-          props.freshKeyMap['a'] = (DateTime.utc(2020), Object());
-          props.debounceLockMap['a'] = 1;
-          props.nonReentrantKeySet.add('a');
-          props.optimisticSyncKeySet.add('a');
-          props.optimisticSyncWithPushRevisionMap['a'] = (
-            localRevision: 1,
-            serverRevision: 1,
-            isPush: false,
-          );
-          final timer = Timer(const Duration(seconds: 1), () => fail('poll survived'));
-          props.pollingMap['active'] = (id: Object(), timer: timer);
-          props.pollingMap['running'] = (id: Object(), timer: null);
-          final running = Completer<bool>();
-          final waiting = Completer<bool>();
-          final loneRunning = Completer<bool>();
-          final queue = [running, waiting];
-          props.sequentialQueueMap['queue'] = queue;
-          props.sequentialQueueMap['lone'] = [loneRunning];
-          props.sequentialQueueMap['empty'] = [];
-          bool? discarded;
-          waiting.future.then((value) => discarded = value);
-          props.clear();
-          async.flushMicrotasks();
-          expect(props.throttleLockMap, isEmpty);
-          expect(props.freshKeyMap, isEmpty);
-          expect(props.debounceLockMap, isEmpty);
-          expect(props.nonReentrantKeySet, isEmpty);
-          expect(props.optimisticSyncKeySet, isEmpty);
-          expect(props.optimisticSyncWithPushRevisionMap, isEmpty);
-          expect(props.pollingMap, isEmpty);
-          expect(timer.isActive, isFalse);
-          expect(props.sequentialQueueMap, isEmpty);
-          expect(discarded, isTrue);
-          expect(queue, [running]);
-          expect(running.isCompleted, isFalse);
-          expect(loneRunning.isCompleted, isFalse);
-          expect(store.isFailed(_Fail), isFalse);
-          expect(store.exceptionFor(_Fail), isNull);
-          expect(store.props, {'ordinary': 'retained'});
-          expect(store.errors, hasLength(1));
-          expect(store.isShutdown, isFalse);
-          props.clear();
-          async.elapse(const Duration(seconds: 2));
-          store.teardown();
-          async.flushMicrotasks();
-        });
-      },
-    );
 
     test('connectivity callback changes are isolated between stores', () async {
       final first = Store<int>(initialState: 0);
@@ -458,12 +409,19 @@ class _Key {
   int get hashCode => value.hashCode;
 }
 
-class _Fail extends ReduxAction<int> {
-  @override
-  int reduce() => throw const UserException('failure');
-}
 
 class _NeedsInternet extends ReduxAction<int> with CheckInternet {
   @override
   int reduce() => state + 1;
+}
+
+class _Locked extends ReduxAction<int> with NonReentrant {
+  _Locked(this.gate);
+  final Future<void> gate;
+
+  @override
+  Future<int?> reduce() async {
+    await gate;
+    return state + 1;
+  }
 }

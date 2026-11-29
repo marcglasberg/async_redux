@@ -128,16 +128,6 @@ void main() {
     expect(store.getLastPersistedStateFromPersistor(), 2);
   });
 
-  test('CloudSync errors are also processed.', () async {
-    var cloudSync = FailingPersistor();
-    var store = Store<int>(initialState: 0, cloudSync: cloudSync);
-
-    cloudSync.errorToThrow = const UserException('Could not sync');
-    await store.dispatchAndWait(SetAction(1));
-    await pumpEventQueue();
-
-    expect(store.errors.single.message, 'Could not sync');
-  });
 
   test('The persistor wrapError can turn an error into a UserException, '
       'and the GlobalErrorObserver gets both the wrapped and the original error.', () async {
@@ -321,15 +311,6 @@ void main() {
     expect(store.errors.single.message, 'Data was reset');
   });
 
-  test('CloudSync added errors are also processed.', () async {
-    var cloudSync = FailingPersistor()
-      ..errorToAddOnRead = const UserException('Cloud data was reset');
-
-    await cloudSync.readState();
-    var store = Store<int>(initialState: 0, cloudSync: cloudSync);
-
-    expect(store.errors.single.message, 'Cloud data was reset');
-  });
 
   // ---------------------------------------------------------------------------------------------
   // Errors thrown by persistDifference.

@@ -35,8 +35,30 @@ store's `globalErrorObserver` for reporting. The next save still compares agains
 the last successfully persisted state.
 
 `PersistAction<AppState>` requests a flush that bypasses throttling. For lifecycle
-handling use `persistAndPausePersistor` and `resumePersistor`. Await
-`deleteStateFromPersistence()` when clearing persisted data on logout.
+handling use `persistAndPausePersistor` and `resumePersistor`.
+
+For logout, finish application-specific sign-out first, then call:
+
+```dart
+await store.reset(
+  RestartServicesAction(),
+  initialState: AppState.initialState(),
+);
+return null;
+```
+
+Reset pauses persistence, removes all props and cleans up recognized resources, clears
+mixins and old errors, deletes persisted data, installs and saves the initial state, resumes
+persistence, then dispatches the supplied action. Its Future does not await that
+initialization action. Explicit reads/saves/deletes work while persistence is paused.
+On reset failure, persistence stays paused and initialization does not start; there
+is no rollback. Handle/report reset failure as an operation failure, not a normal
+abort due to an old storeId. Reset fails if the Store is shut down.
+
+The calling action keeps the old storeId: its result is discarded and its
+`after()` is skipped. Put continuation dispatches in the initialization action.
+Use local `try/finally` for resources that must be released even on reset.
+Remote I/O belongs to application services/actions; the Store has one Persistor.
 
 ## References
 

@@ -145,7 +145,7 @@ void main() {
             store.clearAllExceptions();
             model.entries.clear();
           } else if (operation == 6) {
-            store.internalMixinProps.clear();
+            store.clearExceptionFor(types);
             model.entries.clear();
           } else if (operation == 7) {
             final aborted = TrackingAction<int>(key: key, abort: true);

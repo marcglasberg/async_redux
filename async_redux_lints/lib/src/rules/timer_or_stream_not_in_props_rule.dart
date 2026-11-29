@@ -12,7 +12,7 @@ import '../redux_types.dart';
 
 /// Reports an action that creates a `Timer`, or listens to a `Stream`, without
 /// storing the `Timer` or the `StreamSubscription` with `setProp(...)`. It then can't
-/// be cancelled with `disposeProp` or `store.disposeProps()`.
+/// be cancelled with `disposeProp` or `disposeProps()`.
 ///
 /// Only reported when the created object is discarded, or kept in a variable or field
 /// that is never passed to `setProp`, never cancelled, and never passed on to other
@@ -23,7 +23,7 @@ class TimerOrStreamNotInPropsRule extends AnalysisRule {
     "The '{0}' isn't stored in the store props.",
     correctionMessage:
         "Try saving it with 'setProp(key, value)', so that it can be cancelled with "
-        "'disposeProp(key)' or 'store.disposeProps()'.",
+        "'disposeProp(key)' or 'disposeProps()'.",
     severity: DiagnosticSeverity.INFO,
   );
 

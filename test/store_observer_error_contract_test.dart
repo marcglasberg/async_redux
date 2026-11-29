@@ -92,7 +92,6 @@ void main() {
                 final events = <(int, int, int, Object?)>[];
                 final seen = <ObservedError>[];
                 final persistor = _CountingPersistor();
-                final cloud = _CountingPersistor();
                 final action = errorProbe(asyncAction, asyncAction)
                   ..onWrapError = (error, _) => rule.apply(error);
                 if (phase == 'beforeError') action.onBefore = () => throw original;
@@ -100,7 +99,6 @@ void main() {
                 final store = Store<int>(
                   initialState: 0,
                   persistor: persistor,
-                  cloudSync: cloud,
                   stateObservers: [
                     for (var i = 0; i < 3; i++)
                       _StateObserver((_, previous, next, error) {
@@ -145,7 +143,6 @@ void main() {
                 expect(store.errors,
                     opensDialog(observerError) ? [same(observerError)] : isEmpty);
                 expect(persistor.saves, registered ? 1 : 0);
-                expect(cloud.saves, registered ? 1 : 0);
                 expect(store.actionsInProgress(), isEmpty);
                 store.teardown();
                 async.flushMicrotasks();

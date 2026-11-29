@@ -53,14 +53,11 @@ void main() {
 
     test('the own-type check is synchronous, so the error is thrown even without await.', () {
       var store = Store<State>(initialState: State(1));
-      var action = WaitForOwnTypeAction();
-      // ignore: invalid_use_of_protected_member
-      action.setStore(store);
-
-      expect(
-        () => action.waitActionType(WaitForOwnTypeAction),
-        throwsA(isA<StoreException>()),
-      );
+      final action = _SynchronousWaitCheck('own type');
+      addTearDown(store.teardown);
+      expect(() => store.dispatchSync(action), throwsA(isA<StoreException>()));
+      expect(action.continued, isFalse);
+      expect(action.status.isCompletedFailed, isTrue);
     });
 
     test('never times out, even if the store default timeout is very short.', () async {
@@ -161,14 +158,11 @@ void main() {
 
     test('the empty-list check is synchronous, so the error is thrown even without await.', () {
       var store = Store<State>(initialState: State(1));
-      var action = WaitForTypesAction([], thenAdd: 100);
-      // ignore: invalid_use_of_protected_member
-      action.setStore(store);
-
-      expect(
-        () => action.waitAllActionTypes([]),
-        throwsA(isA<StoreException>()),
-      );
+      final action = _SynchronousWaitCheck('empty types');
+      addTearDown(store.teardown);
+      expect(() => store.dispatchSync(action), throwsA(isA<StoreException>()));
+      expect(action.continued, isFalse);
+      expect(action.status.isCompletedFailed, isTrue);
     });
 
     test('never times out, even if the store default timeout is very short.', () async {
@@ -326,15 +320,11 @@ void main() {
 
     test('the empty-list check is synchronous, so the error is thrown even without await.', () {
       var store = Store<State>(initialState: State(1));
-      var action = WaitForActionsAction([], thenAdd: 100);
-      // ignore: invalid_use_of_protected_member
-      action.setStore(store);
-
-      expect(
-        // ignore: invalid_use_of_protected_member
-        () => action.waitAllActions([]),
-        throwsA(isA<StoreException>()),
-      );
+      final action = _SynchronousWaitCheck('empty actions');
+      addTearDown(store.teardown);
+      expect(() => store.dispatchSync(action), throwsA(isA<StoreException>()));
+      expect(action.continued, isFalse);
+      expect(action.status.isCompletedFailed, isTrue);
     });
 
     test('never times out, even if the store default timeout is very short.', () async {
@@ -452,5 +442,26 @@ class WaitForActionsAction extends ReduxAction<State> {
     );
     stateWhenDone = state.count;
     return State(state.count + thenAdd);
+  }
+}
+
+/// Deliberately omits await to verify that invalid waits throw synchronously.
+class _SynchronousWaitCheck extends ReduxAction<State> {
+  _SynchronousWaitCheck(this.method);
+  final String method;
+  bool continued = false;
+
+  @override
+  State? reduce() {
+    switch (method) {
+      case 'own type':
+        waitActionType(runtimeType);
+      case 'empty types':
+        waitAllActionTypes([]);
+      case 'empty actions':
+        waitAllActions([]);
+    }
+    continued = true;
+    return null;
   }
 }

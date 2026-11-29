@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/error_contract_support.dart';
 
 void main() {
-  for (final cloud in [false, true]) {
+  {
     for (final throwsSynchronously in [false, true]) {
       for (final source in [
         ErrorKind.error,
@@ -17,7 +17,7 @@ void main() {
       ]) {
         for (final (localKind, localThrows) in errorRules) {
           for (final (globalKind, globalThrows) in errorRules) {
-            test('cloud=$cloud / syncThrow=$throwsSynchronously / $source / '
+            test('syncThrow=$throwsSynchronously / $source / '
                 'persistor=$localKind,throw=$localThrows / '
                 'global=$globalKind,throw=$globalThrows', () {
               fakeAsync((async) {
@@ -27,7 +27,6 @@ void main() {
                 final intermediate = local.expected(original);
                 _checkPersistence(
                   async,
-                  cloud,
                   throwsSynchronously,
                   original,
                   local.apply,
@@ -44,16 +43,15 @@ void main() {
   }
 
   for (final kind in ErrorKind.values) {
-    for (final cloud in [false, true]) {
+    {
       for (final layer in ['source', 'persistor', 'global']) {
-        test('arbitrary $kind in $layer / cloud=$cloud', () {
+        test('arbitrary $kind in $layer', () {
           fakeAsync((async) {
             final value = errorValue(kind, 'arbitrary value');
             final original = layer == 'source' ? value : StateError('original');
             final intermediate = layer == 'persistor' ? value : original;
             _checkPersistence(
               async,
-              cloud,
               false,
               original,
               (_) => intermediate,
@@ -67,10 +65,10 @@ void main() {
     }
   }
 
-  for (final cloud in [false, true]) {
+  {
     for (final beforeConstruction in [false, true]) {
       for (final kind in ErrorKind.values) {
-        test('added error $kind / cloud=$cloud / before store=$beforeConstruction', () {
+        test('added error $kind / before store=$beforeConstruction', () {
           fakeAsync((async) {
             final original = errorValue(kind, 'added');
             final persistor = _FailingPersistor(original, false)..fail = false;
@@ -81,8 +79,7 @@ void main() {
               if (beforeConstruction) persistor.queueError();
               store = Store<int>(
                 initialState: 0,
-                persistor: cloud ? null : persistor,
-                cloudSync: cloud ? persistor : null,
+                persistor: persistor,
                 globalErrorObserver: (_) => ProbeGlobalObserver(seen, (error) => error),
               );
               if (!beforeConstruction) {
@@ -110,9 +107,9 @@ void main() {
     }
   }
 
-  for (final cloud in [false, true]) {
+  {
     for (final kind in [ErrorKind.user, ErrorKind.abort, ErrorKind.error]) {
-      test('persistence global factory throws $kind / cloud=$cloud', () {
+      test('persistence global factory throws $kind', () {
         fakeAsync((async) {
           final original = StateError('persistor');
           final factoryError = errorValue(kind, 'factory');
@@ -123,8 +120,7 @@ void main() {
           runZonedGuarded(() {
             store = Store<int>(
               initialState: 0,
-              persistor: cloud ? null : persistor,
-              cloudSync: cloud ? persistor : null,
+              persistor: persistor,
               globalErrorObserver: (_) => throw factoryError,
             );
             store.dispatchSync(action);
@@ -135,8 +131,7 @@ void main() {
           expect(action.status.isCompletedOk, isTrue);
           expect(action.localInputs, isEmpty);
           expect(store.state, 1);
-          expect(store.getLastPersistedStateFromPersistor(), cloud ? isNull : 0);
-          expect(store.getLastPersistedStateFromCloudSync(), cloud ? 0 : isNull);
+          expect(store.getLastPersistedStateFromPersistor(), 0);
           store.teardown();
           async.flushMicrotasks();
         });
@@ -144,44 +139,10 @@ void main() {
     }
   }
 
-  test('local and cloud failures are independent and neither fails the action', () {
-    fakeAsync((async) {
-      final localError = StateError('disk');
-      final cloudError = StateError('network');
-      final local = _FailingPersistor(localError, true);
-      final cloud = _FailingPersistor(cloudError, false);
-      final seen = <ObservedError>[];
-      const localUser = UserException('disk dialog');
-      final cloudUser = const UserException('network inline').noDialog;
-      final action = SyncErrorProbe();
-      final store = Store<int>(
-        initialState: 0,
-        persistor: local,
-        cloudSync: cloud,
-        globalErrorObserver: (_) => ProbeGlobalObserver(
-          seen,
-          (error) => identical(error, localError) ? localUser : cloudUser,
-        ),
-      );
-      final result = dispatchCapturing(store, action, async);
-      expect(result.error, isNull);
-      expect(result.status!.isCompletedOk, isTrue);
-      expect(seen.map((e) => e.original), unorderedEquals([localError, cloudError]));
-      expect(seen.every((e) => e.action == null), isTrue);
-      expect(store.errors, [same(localUser)]);
-      expect(store.isFailed(action.runtimeType), isFalse);
-      expect(store.getLastPersistedStateFromPersistor(), 0);
-      expect(store.getLastPersistedStateFromCloudSync(), 0);
-      expect(action.localInputs, isEmpty);
-      store.teardown();
-      async.flushMicrotasks();
-    });
-  });
 }
 
 void _checkPersistence(
   FakeAsync async,
-  bool cloud,
   bool throwsSynchronously,
   Object original,
   Object? Function(Object) local,
@@ -197,8 +158,7 @@ void _checkPersistence(
   runZonedGuarded(() {
     store = Store<int>(
       initialState: 0,
-      persistor: cloud ? null : persistor,
-      cloudSync: cloud ? persistor : null,
+      persistor: persistor,
       globalErrorObserver: (_) => ProbeGlobalObserver(seen, global),
     );
     store.dispatchSync(action);
@@ -227,9 +187,7 @@ void _checkPersistence(
   expect(store.isFailed(action.runtimeType), isFalse);
   expect(store.errors, opensDialog(expectedFinal) ? [same(expectedFinal)] : isEmpty);
   expect(
-    cloud
-        ? store.getLastPersistedStateFromCloudSync()
-        : store.getLastPersistedStateFromPersistor(),
+    store.getLastPersistedStateFromPersistor(),
     0,
   );
   expect(store.actionsInProgress(), isEmpty);
@@ -240,9 +198,7 @@ void _checkPersistence(
   async.flushMicrotasks();
   expect(persistor.saved, [(0, 2)]);
   expect(
-    cloud
-        ? store.getLastPersistedStateFromCloudSync()
-        : store.getLastPersistedStateFromPersistor(),
+    store.getLastPersistedStateFromPersistor(),
     2,
   );
   store.teardown();

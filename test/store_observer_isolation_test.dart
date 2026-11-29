@@ -20,7 +20,6 @@ void main() {
             final globals = <_Snapshot>[];
             final continued = <String>[];
             final local = _Persistor();
-            final cloud = _Persistor();
             final action = errorProbe(asyncAction, asyncAction);
             if (phase == 'stateError') action.onReduce = () => throw actionError;
             Never fail() => Error.throwWithStackTrace(observerError, trace);
@@ -32,7 +31,6 @@ void main() {
             final store = Store<int>(
               initialState: 0,
               persistor: local,
-              cloudSync: cloud,
               actionObservers: [
                 if (observer is ActionObserver<int>) observer,
                 _ActionObserver((_, ini) => continued.add(ini ? 'start' : 'end')),
@@ -64,7 +62,6 @@ void main() {
             expect(store.isWaiting(action), isFalse);
             expect(store.actionsInProgress(), isEmpty);
             expect(local.saves, failed ? [] : [(0, 1)]);
-            expect(cloud.saves, failed ? [] : [(0, 1)]);
             expect(globals, hasLength(failed ? 2 : 1));
             final diagnostic = globals.first;
             expect(diagnostic.error, same(observerError));
@@ -327,15 +324,14 @@ void main() {
     },
   );
 
-  for (final cloud in [false, true]) {
-    test('persistence reports its source and no action observer / cloud=$cloud', () {
+  {
+    test('persistence reports its source and no action observer', () {
       fakeAsync((async) {
         final snapshots = <_Snapshot>[];
         final persistence = _Persistor()..error = StateError('save failure');
         final store = Store<int>(
           initialState: 0,
-          persistor: cloud ? null : persistence,
-          cloudSync: cloud ? persistence : null,
+          persistor: persistence,
           globalErrorObserver: (_) => _Global(snapshots, (_) => null),
         );
         final action = SyncErrorProbe();

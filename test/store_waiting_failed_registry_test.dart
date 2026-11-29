@@ -199,7 +199,7 @@ void main() {
     store.teardown();
   });
 
-  for (final method in ['type', 'iterable', 'all', 'mixins', 'shutdown']) {
+  for (final method in ['type', 'iterable', 'all', 'shutdown']) {
     test('clearing via $method removes failures but leaves the dialog queue intact', () {
       fakeAsync((async) {
         final store = Store<int>(initialState: 0, syncStream: true);
@@ -225,8 +225,6 @@ void main() {
               ]);
             case 'all':
               store.clearAllExceptions();
-            case 'mixins':
-              store.internalMixinProps.clear();
             case 'shutdown':
               store.shutdown();
           }

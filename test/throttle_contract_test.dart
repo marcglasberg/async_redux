@@ -14,7 +14,6 @@ void main() {
             ..failure = stage
             ..removeOnError = remove;
           action.onAfter = () {
-            expect(store.internalMixinProps.throttleLockMap, contains(null));
             expect((_dispatchAndReadStatus(store, create())).isDispatchAborted, isTrue);
           };
           final FutureOr<ActionStatus> result = action.isSync()
@@ -33,7 +32,6 @@ void main() {
           ]);
           expect(store.dispatchCount, 1);
           expect(store.actionsInProgress(), isEmpty);
-          expect(store.internalMixinProps.throttleLockMap.isEmpty, failed && remove);
           final next = await store.dispatchAndWait(create());
           expect(next.isDispatchAborted, !(failed && remove));
         });
@@ -44,7 +42,6 @@ void main() {
       test('${create().runtimeType}: nonpositive period $ttl leaves no lock', () async {
         final store = _store();
         await store.dispatchAndWait(create()..period = ttl);
-        expect(store.internalMixinProps.throttleLockMap, isEmpty);
         expect((await store.dispatchAndWait(create())).isCompletedOk, isTrue);
       });
     }
@@ -54,7 +51,6 @@ void main() {
       final action = create()..abort = true;
       expect((await store.dispatchAndWait(action)).isDispatchAborted, isTrue);
       expect(action.events, ['abort']);
-      expect(store.internalMixinProps.throttleLockMap, isEmpty);
       expect(store.dispatchCount, 0);
     });
 
@@ -67,33 +63,26 @@ void main() {
       await store.dispatchAndWait(action);
       expect(action.status.originalError, isNotNull);
       expect(action.status.wrappedError, isNull);
-      expect(store.internalMixinProps.throttleLockMap, isEmpty);
     });
   }
 
-  test('ignoreThrottle replaces the expiry; ordinary duplicates do not extend it', () {
+  test('ignoreThrottle admits a run and subsequent duplicates still abort', () {
     final store = _store();
-    final locks = store.internalMixinProps.throttleLockMap;
     store.dispatchSync(_Sync());
-    final first = locks[null];
     expect(store.dispatchSync(_Sync()).isDispatchAborted, isTrue);
-    expect(locks[null], same(first));
     expect(store.dispatchSync(_Sync()..ignore = true).isCompletedOk, isTrue);
-    expect(identical(locks[null], first), isFalse);
     expect(store.dispatchSync(_Sync()).isDispatchAborted, isTrue);
     expect(store.state, 2);
   });
 
-  test('expired locks are replaced and pruned; live independent locks survive', () {
+  test('expired locks admit actions while independent live locks survive', () {
     final store = _store();
-    final locks = store.internalMixinProps.throttleLockMap;
-    locks[null] = DateTime.utc(2000);
-    locks['expired'] = DateTime.utc(2000);
-    locks['live'] = DateTime.utc(9999);
+    store.dispatchSync(_Sync()..period = 0);
+    store.dispatchSync(_Sync()..key = 'expired'..period = -1);
+    store.dispatchSync(_Sync()..key = 'live');
     expect(store.dispatchSync(_Sync()).isCompletedOk, isTrue);
-    expect(locks.keys, unorderedEquals([null, 'live']));
-    expect(locks[null]!.isUtc, isTrue);
-    expect(locks[null]!.isAfter(DateTime.now()), isTrue);
+    expect(store.dispatchSync(_Sync()..key = 'expired').isCompletedOk, isTrue);
+    expect(store.dispatchSync(_Sync()..key = 'live').isDispatchAborted, isTrue);
   });
 
   test('removeLock and removeAllLocks permit dispatch immediately', () {
@@ -102,10 +91,8 @@ void main() {
     store.dispatchSync(action);
     store.dispatchSync(_Sync()..key = 'other');
     action.removeLock();
-    expect(store.internalMixinProps.throttleLockMap.keys, ['other']);
     expect(store.dispatchSync(_Sync()).isCompletedOk, isTrue);
     action.removeAllLocks();
-    expect(store.internalMixinProps.throttleLockMap, isEmpty);
     expect(store.dispatchSync(_Sync()..key = 'other').isCompletedOk, isTrue);
   });
 
@@ -122,33 +109,22 @@ void main() {
     store.dispatchSync(_Sync()..key = 'changed');
     gate.complete();
     await pending;
-    expect(store.internalMixinProps.throttleLockMap.keys, ['changed']);
+    expect(store.dispatchSync(_Sync()..key = 'original').isCompletedOk, isTrue);
+    expect(store.dispatchSync(_Sync()..key = 'changed').isDispatchAborted, isTrue);
   });
 
-  test(
-    'a lock of equal timestamp but different identity belongs to a newer run',
-    () async {
-      final store = _store();
-      final gate = Completer<void>();
-      final action = _Async()
-        ..gate = gate.future
-        ..failure = 'reduce'
-        ..removeOnError = true;
-      final pending = store.dispatchAndWait(action);
-      final locks = store.internalMixinProps.throttleLockMap;
-      final original = locks[null]!;
-      final newer = DateTime.fromMicrosecondsSinceEpoch(
-        original.microsecondsSinceEpoch,
-        isUtc: true,
-      );
-      expect(newer, original);
-      expect(identical(newer, original), isFalse);
-      locks[null] = newer;
-      gate.complete();
-      await pending;
-      expect(locks[null], same(newer));
-    },
-  );
+  test('an older failure cannot remove the lock acquired by a newer run', () async {
+    final store = _store();
+    final gate = Completer<void>();
+    final pending = store.dispatchAndWait(_Async()
+      ..gate = gate.future
+      ..failure = 'reduce'
+      ..removeOnError = true);
+    expect(store.dispatchSync(_Sync()..ignore = true).isCompletedOk, isTrue);
+    gate.complete();
+    await pending;
+    expect(store.dispatchSync(_Sync()).isDispatchAborted, isTrue);
+  });
 
   for (final failReduce in [false, true]) {
     test('throwing after still performs cleanup: reducer failed=$failReduce', () {
@@ -166,8 +142,8 @@ void main() {
         async.flushMicrotasks();
         async.elapse(Duration.zero);
         expect(errors, hasLength(1));
-        expect(store.internalMixinProps.throttleLockMap.isEmpty, failReduce);
         expect(action.status.hasFinishedMethodAfter, isTrue);
+        expect(store.dispatchSync(_Sync()).isDispatchAborted, !failReduce);
         store.teardown();
         async.flushMicrotasks();
       });
@@ -181,7 +157,6 @@ void main() {
       ..removeOnError = true;
     store.dispatchSync(failed);
     expect(failed.events, ['custom abort', 'key', 'before', 'reduce', 'custom after']);
-    expect(store.internalMixinProps.throttleLockMap, isEmpty);
     final next = _Custom();
     expect(store.dispatchSync(next).isCompletedOk, isTrue);
     expect(store.dispatchSync(_Custom()).isDispatchAborted, isTrue);

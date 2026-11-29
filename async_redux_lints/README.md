@@ -248,9 +248,11 @@ Quick fixes: change the return type to `void`, or to `Future<void>`.
 
 ### wrap_reduce_return_type
 
-An error for a `wrapReduce` method that doesn't return `Future<St?>`. If it returns `St?`,
-AsyncRedux throws at runtime. If it returns `FutureOr<St?>` or `Future<St?>?`, AsyncRedux
-never calls it, and no error is shown:
+Reports a static analysis error for a `wrapReduce` method that doesn't return
+`Future<St?>` (or `Future<St>`). If it returns `St` or `St?`, AsyncRedux throws at
+runtime. If it returns `FutureOr<St?>` or `Future<St?>?`, AsyncRedux never calls it
+and throws no runtime error. This rule still reports the invalid return type as
+an error during static analysis:
 
 ```dart
 AppState? wrapReduce(Reducer<AppState> reduce) => ...; // Error
@@ -1908,7 +1910,7 @@ state is kept in a local variable, and the persistor is a variable.
 
 An info for an action that creates a `Timer`, or listens to a `Stream`, without saving
 the `Timer` or the `StreamSubscription` in the store props with `setProp`. It then
-can't be cancelled with `disposeProp(key)`, or with `store.disposeProps()` when the app
+can't be cancelled with `disposeProp(key)`, or with `disposeProps()` when the app
 shuts down or a test ends:
 
 ```dart

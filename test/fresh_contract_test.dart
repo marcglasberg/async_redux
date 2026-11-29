@@ -11,11 +11,12 @@ void main() {
         for (final failure in ['success', 'before', 'reduce']) {
           test('${create().runtimeType}: $previous, ignore=$ignore, $failure', () async {
             final store = _store();
-            final map = store.internalMixinProps.freshKeyMap;
             if (previous != 'absent') {
-              map['key'] = (DateTime.utc(previous == 'stale' ? 2000 : 9999), Object());
+              await store.dispatchAndWait(_Sync()
+                ..period = previous == 'stale' ? 0 : 100000);
             }
-            final original = map['key'];
+            final initialCount = store.dispatchCount;
+            final initialState = store.state;
             final action = create()
               ..ignore = ignore
               ..failure = failure;
@@ -23,22 +24,18 @@ void main() {
             final aborted = previous == 'live' && !ignore;
             expect(status.isDispatchAborted, aborted);
             expect(status.isCompletedFailed, !aborted && failure != 'success');
-            expect(store.dispatchCount, aborted ? 0 : 1);
+            expect(store.dispatchCount, initialCount + (aborted ? 0 : 1));
             expect(action.events, [
               'abort',
               'key',
               if (!aborted) ...['before', if (failure != 'before') 'reduce', 'after'],
             ]);
-            expect(store.state, !aborted && failure == 'success' ? 1 : 0);
-            if (aborted) {
-              expect(map['key'], same(original));
-            } else if (failure == 'success') {
-              expect(map['key'], isNotNull);
-              expect(map['key']!.$1.isUtc, isTrue);
-              expect(identical(map['key']!.$2, original?.$2), isFalse);
-            } else {
-              expect(map, isEmpty); // Restored stale entries are pruned, too.
-              expect((await store.dispatchAndWait(create())).isCompletedOk, isTrue);
+            expect(store.state, initialState +
+                (!aborted && failure == 'success' ? 1 : 0));
+            final next = await store.dispatchAndWait(create());
+            expect(next.isDispatchAborted, aborted || failure == 'success');
+            if (!aborted && failure != 'success') {
+              expect(next.isCompletedOk, isTrue);
             }
             expect(store.actionsInProgress(), isEmpty);
           });
@@ -50,7 +47,6 @@ void main() {
       test('${create().runtimeType}: period $period is immediately stale', () async {
         final store = _store();
         await store.dispatchAndWait(create()..period = period);
-        expect(store.internalMixinProps.freshKeyMap, isEmpty);
         expect((await store.dispatchAndWait(create())).isCompletedOk, isTrue);
       });
     }
@@ -59,14 +55,13 @@ void main() {
       '${create().runtimeType}: admission abort neither computes nor changes a key',
       () async {
         final store = _store();
-        final original = (DateTime.utc(2000), Object());
-        store.internalMixinProps.freshKeyMap['key'] = original;
+        await store.dispatchAndWait(_Sync());
         final action = create()
           ..abort = true
           ..ignore = true;
         expect((await store.dispatchAndWait(action)).isDispatchAborted, isTrue);
         expect(action.events, ['abort']);
-        expect(store.internalMixinProps.freshKeyMap['key'], same(original));
+        expect((await store.dispatchAndWait(create())).isDispatchAborted, isTrue);
       },
     );
 
@@ -80,7 +75,6 @@ void main() {
         await store.dispatchAndWait(action);
         expect(action.status.originalError, isNotNull);
         expect(action.status.wrappedError, isNull);
-        expect(store.internalMixinProps.freshKeyMap, isEmpty);
       },
     );
   }
@@ -96,32 +90,30 @@ void main() {
     store.dispatchSync(_Sync()..key = 'changed');
     gate.complete();
     await pending;
-    expect(store.internalMixinProps.freshKeyMap.keys, ['changed']);
+    expect(store.dispatchSync(_Sync()..key = 'key').isCompletedOk, isTrue);
+    expect(store.dispatchSync(_Sync()..key = 'changed').isDispatchAborted, isTrue);
   });
 
   for (final removeAll in [false, true]) {
     test('manual invalidation does not restore a removed key: all=$removeAll', () {
       final store = _store();
-      final map = store.internalMixinProps.freshKeyMap;
-      map['unrelated'] = (DateTime.utc(9999), Object());
+      store.dispatchSync(_Sync()..key = 'unrelated');
       final action = _Sync()..failure = 'reduce';
       action.onReduce = removeAll ? action.removeAllKeys : action.removeKey;
       store.dispatchSync(action);
-      expect(map.containsKey('key'), isFalse);
-      expect(map.containsKey('unrelated'), !removeAll);
+      expect(store.dispatchSync(_Sync()..key = 'unrelated')
+          .isDispatchAborted, !removeAll);
       expect(store.dispatchSync(_Sync()).isCompletedOk, isTrue);
     });
   }
 
-  test('expired unrelated keys are pruned without touching live keys', () {
+  test('expired keys admit actions while live independent keys still abort', () {
     final store = _store();
-    final map = store.internalMixinProps.freshKeyMap;
-    final live = (DateTime.utc(9999), Object());
-    map['expired'] = (DateTime.utc(2000), Object());
-    map['live'] = live;
-    store.dispatchSync(_Sync());
-    expect(map.keys, unorderedEquals(['live', 'key']));
-    expect(map['live'], same(live));
+    store.dispatchSync(_Sync()..key = 'expired'..period = 0);
+    store.dispatchSync(_Sync()..key = 'live');
+    expect(store.dispatchSync(_Sync()).isCompletedOk, isTrue);
+    expect(store.dispatchSync(_Sync()..key = 'expired').isCompletedOk, isTrue);
+    expect(store.dispatchSync(_Sync()..key = 'live').isDispatchAborted, isTrue);
   });
 
   for (final failReduce in [false, true]) {
@@ -139,8 +131,8 @@ void main() {
         async.flushMicrotasks();
         async.elapse(Duration.zero);
         expect(errors, hasLength(1));
-        expect(store.internalMixinProps.freshKeyMap.isEmpty, failReduce);
         expect(action.status.hasFinishedMethodAfter, isTrue);
+        expect(store.dispatchSync(_Sync()).isDispatchAborted, !failReduce);
         store.teardown();
         async.flushMicrotasks();
       });
@@ -154,14 +146,12 @@ void main() {
       final blocker = store.dispatchAndWait(_Blocker(gate.future));
       final action = create();
       final pending = store.dispatchAndWait(action);
-      expect(store.internalMixinProps.freshKeyMap, contains('key'));
       expect((_dispatchAndReadStatus(store, create())).isDispatchAborted, isTrue);
       expect(action.events.contains('reduce'), isFalse);
       gate.complete();
       await blocker;
       expect((await pending).isCompletedOk, isTrue);
       expect(store.state, 1);
-      expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
     });
   }
 
@@ -170,7 +160,6 @@ void main() {
     final failed = _Custom()..failure = 'reduce';
     expect(store.dispatchSync(failed).isCompletedFailed, isTrue);
     expect(failed.events, ['custom abort', 'key', 'before', 'reduce', 'custom after']);
-    expect(store.internalMixinProps.freshKeyMap, isEmpty);
     expect(store.dispatchSync(_Custom()).isCompletedOk, isTrue);
     expect(store.dispatchSync(_Custom()).isDispatchAborted, isTrue);
   });

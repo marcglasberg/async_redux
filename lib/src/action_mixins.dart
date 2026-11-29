@@ -206,9 +206,8 @@ mixin AbortWhenNoInternet<St> on ReduxAction<St> {
 /// to share the same non-reentrant key. Check the documentation of that method
 /// for more information.
 ///
-/// To release all non-reentrant keys at once (for example, on logout or store
-/// shutdown), call `store.internalMixinProps.clear()`. Note this also resets
-/// the internal state of all other mixins.
+/// [Store.reset] releases these keys during session reset. [Store.shutdown]
+/// also releases them. Both clear the private data of all other mixins.
 ///
 /// Notes:
 /// - This mixin can safely be combined with [CheckInternet], [NoDialog], and [AbortWhenNoInternet].
@@ -354,6 +353,8 @@ mixin NonReentrant<St> on ReduxAction<St> {
 ///   [OptimisticCommand.sendCommandToServer] call is retried, keeping the
 ///   optimistic state in place. See [OptimisticCommand] for more details.
 ///
+/// [Store.reset] clears this mixin's data and invalidates old actions.
+/// Reset invalidates pending retries. [StoreResetException] is never retried.
 mixin Retry<St> on ReduxAction<St> {
   //
   /// The delay before the first retry attempt.
@@ -722,9 +723,8 @@ mixin UnlimitedRetries<St> on Retry<St> {
 /// * No server call is attempted
 /// * The action fails and your dialog shows (for [CheckInternet])
 ///
-/// To release all in-flight locks at once (for example, on logout or store
-/// shutdown), call `store.internalMixinProps.clear()`. Note this also resets
-/// the internal state of all other mixins.
+/// [Store.reset] releases in-flight locks during session reset. [Store.shutdown]
+/// also releases them. Both clear the private data of all other mixins.
 ///
 ///
 /// Notes:
@@ -741,6 +741,8 @@ mixin UnlimitedRetries<St> on Retry<St> {
 /// See also:
 /// * [OptimisticSync] and [OptimisticSyncWithPush] for save operations.
 ///
+/// [Store.reset] clears this mixin's data and invalidates old actions.
+/// After reset, old commands skip response, rollback and reload hooks.
 mixin OptimisticCommand<St> on ReduxAction<St> {
   //
   /// Override this method to return the value that you want to update, and
@@ -1040,6 +1042,7 @@ mixin OptimisticCommand<St> on ReduxAction<St> {
       // If this action also uses the Retry mixin, we handle retries here
       // to avoid UI flickering (applying/rolling back on each retry attempt).
       final serverResponse = await _sendCommandWithRetryIfNeeded(optimistic);
+      _checkStoreId();
 
       // Apply server response if not null.
       if (serverResponse != null) {
@@ -1053,6 +1056,8 @@ mixin OptimisticCommand<St> on ReduxAction<St> {
         }
       }
     } catch (error) {
+      _checkStoreId();
+      if (error is StoreResetException) rethrow;
       commandError = error;
 
       // Decide if it is safe to rollback (default: only if we are still seeing
@@ -1084,6 +1089,7 @@ mixin OptimisticCommand<St> on ReduxAction<St> {
 
       rethrow;
     } finally {
+      _checkStoreId();
       try {
         // Snapshot current value before deciding whether to reload.
         final Object? currentValueBefore = getValueFromState(state);
@@ -1098,6 +1104,7 @@ mixin OptimisticCommand<St> on ReduxAction<St> {
 
         if (doReload) {
           final Object? reloadResult = await reloadFromServer();
+          _checkStoreId();
 
           // Re-read after await, because state may have changed while reloading.
           final Object? currentValueAfter = getValueFromState(state);
@@ -1140,11 +1147,13 @@ mixin OptimisticCommand<St> on ReduxAction<St> {
     final retryMixin = this as Retry<St>;
 
     while (true) {
+      _checkStoreId();
       try {
         return await sendCommandToServer(_optimisticValue);
       } catch (error) {
+        _checkStoreId();
         // An aborted command is not retried.
-        if (error is AbortDispatchException) rethrow;
+        if (error is AbortDispatchException || error is StoreResetException) rethrow;
 
         retryMixin._attempts++;
 
@@ -1160,6 +1169,7 @@ mixin OptimisticCommand<St> on ReduxAction<St> {
         // Wait before retrying.
         final currentDelay = retryMixin.nextDelay();
         await Future.delayed(currentDelay);
+        _checkStoreId();
         // Loop continues, retrying sendCommandToServer.
       }
     }
@@ -1167,7 +1177,7 @@ mixin OptimisticCommand<St> on ReduxAction<St> {
 
   /// The set of keys that are currently running.
   Set<Object?> get _nonReentrantCommandKeySet =>
-      store.internalMixinProps.nonReentrantKeySet;
+      _store._mixinPropsFor(this).nonReentrantKeySet;
 
   Object? _nonReentrantCommandKey;
 
@@ -1372,7 +1382,7 @@ mixin OptimisticCommand<St> on ReduxAction<St> {
 /// Note: Expired locks are removed when expired, to prevent memory leaks.
 ///
 /// To remove all throttle locks at once, call [removeAllLocks]. Alternatively,
-/// `store.internalMixinProps.clear()` clears them together with the internal
+/// [Store.reset] and [Store.shutdown] clear them together with the internal
 /// state of all other mixins.
 ///
 /// Notes:
@@ -1399,14 +1409,17 @@ mixin Throttle<St> on ReduxAction<St> {
 
   /// Map that stores the expiry time for each lock.
   /// The value is the instant when the throttle period ends.
-  Map<Object?, DateTime> get _throttleLockMap => store.internalMixinProps.throttleLockMap;
+  Map<Object?, DateTime> get _throttleLockMap =>
+      _store._mixinPropsFor(this).throttleLockMap;
 
   /// Removes the lock, allowing an action of the same type to be dispatched
   /// again right away. You generally do not need to call this method.
+  /// Throws [StoreResetException] if this action belongs to an old storeId.
   void removeLock() => _throttleLockMap.remove(lockBuilder());
 
   /// Removes all locks, allowing all actions to be dispatched again right away.
   /// You generally don't need to call this method.
+  /// Throws [StoreResetException] if this action belongs to an old storeId.
   void removeAllLocks() => _throttleLockMap.clear();
 
   // Captured at admission so cleanup cannot remove a newer action's lock.
@@ -1482,7 +1495,7 @@ mixin Throttle<St> on ReduxAction<St> {
 /// ```
 ///
 /// To remove all debounce locks at once, call [removeAllLocks]. Alternatively,
-/// `store.internalMixinProps.clear()` clears them together with the internal
+/// [Store.reset] and [Store.shutdown] clear them together with the internal
 /// state of all other mixins.
 ///
 /// Notes:
@@ -1504,7 +1517,7 @@ mixin Debounce<St> on ReduxAction<St> {
   Object? lockBuilder() => runtimeType;
 
   /// Map that stores the run-number for actions with a specific lock.
-  Map<Object?, int> get _debounceLockMap => store.internalMixinProps.debounceLockMap;
+  Map<Object?, int> get _debounceLockMap => _store._mixinPropsFor(this).debounceLockMap;
 
   // A large number that JavaScript can still represent.
   // In theory, it could be between -9007199254740991 and 9007199254740991.
@@ -1512,6 +1525,7 @@ mixin Debounce<St> on ReduxAction<St> {
 
   /// Removes all locks, allowing all actions to be dispatched again right away.
   /// You generally don't need to call this method.
+  /// Throws [StoreResetException] if this action belongs to an old storeId.
   void removeAllLocks() => _debounceLockMap.clear();
 
   void
@@ -1598,6 +1612,8 @@ mixin Debounce<St> on ReduxAction<St> {
 ///   would never queue behind each other. It also retries forever while
 ///   holding the queue. See [Sequential] for more details.
 ///
+/// [Store.reset] clears this mixin's data and invalidates old actions.
+/// Reset stops this retry cycle when control returns from its pending wait.
 mixin UnlimitedRetryCheckInternet<St> on ReduxAction<St> {
   //
   /// The delay before the first retry attempt.
@@ -1893,7 +1909,7 @@ mixin UnlimitedRetryCheckInternet<St> on ReduxAction<St> {
 /// * Call [removeAllKeys] from your action to clear all keys and let all
 ///   actions run again as if nothing was fresh. This is probably useful
 ///   during logout or similar scenarios. Alternatively,
-///   `store.internalMixinProps.clear()` clears them together with the internal
+///   [Store.reset] and [Store.shutdown] clear them together with the internal
 ///   state of all other mixins.
 ///
 /// Expired keys are cleaned automatically over time, so you usually do not
@@ -2081,13 +2097,14 @@ mixin Fresh<St> on ReduxAction<St> {
   /// Map that stores the expiry time and a unique token for each key.
   /// The value is a record of (expiry DateTime, unique token Object).
   Map<Object?, (DateTime, Object)> get _freshKeyMap =>
-      store.internalMixinProps.freshKeyMap;
+      _store._mixinPropsFor(this).freshKeyMap;
 
   /// Removes the fresh-key used by this action, allowing an action using the
   /// same fresh-key to be dispatched and run again, right away.
   /// Calling this method will make the action stale immediately.
   /// You generally do not need to call this method, but if you do, use
   /// it only from your action's [reduce] or [before] methods.
+  /// Throws [StoreResetException] if this action belongs to an old storeId.
   void removeKey() {
     _freshKeyMap.remove(_freshKey);
     _keysRemoved = true;
@@ -2098,6 +2115,7 @@ mixin Fresh<St> on ReduxAction<St> {
   /// Calling this method will make all actions stale immediately.
   /// You generally do not need to call this method, but if you do, use
   /// it only from your action's [reduce] or [before] methods.
+  /// Throws [StoreResetException] if this action belongs to an old storeId.
   void removeAllKeys() {
     _freshKeyMap.clear();
     _keysRemoved = true;
@@ -2383,9 +2401,8 @@ void _incompatible<T1, T2>(Object instance) {
 /// }
 /// ```
 ///
-/// To release all in-flight locks at once (for example, on logout or store
-/// shutdown), call `store.internalMixinProps.clear()`. Note this also resets
-/// the internal state of all other mixins.
+/// [Store.reset] releases in-flight locks during session reset. [Store.shutdown]
+/// also releases them. Both clear the private data of all other mixins.
 ///
 /// Notes:
 /// - It can be combined with [CheckInternet] and [AbortWhenNoInternet].
@@ -2400,6 +2417,8 @@ void _incompatible<T1, T2>(Object instance) {
 ///   Note this mixin already guarantees a single in-flight request per key,
 ///   so you don't need [Sequential] to serialize the requests.
 ///
+/// [Store.reset] clears this mixin's data and invalidates old actions.
+/// After reset, old requests skip follow-ups, response application and `onFinish`.
 mixin OptimisticSync<St, T> on ReduxAction<St> {
   //
   /// The optimistic value that was applied to the state for the current
@@ -2657,12 +2676,14 @@ mixin OptimisticSync<St, T> on ReduxAction<St> {
     // Acquire lock and send request.
     _optimisticSyncKeySet.add(_currentKey);
     await _sendAndFollowUp(_currentKey, value);
+    _checkStoreId();
 
     return null;
   }
 
   /// Set that tracks which keys are currently locked (requests in flight).
-  Set<Object?> get _optimisticSyncKeySet => store.internalMixinProps.optimisticSyncKeySet;
+  Set<Object?> get _optimisticSyncKeySet =>
+      _store._mixinPropsFor(this).optimisticSyncKeySet;
 
   /// Sends the request and handles follow-up requests if the state changed
   /// (by comparing the value returned by [getValueFromState] with [sentValue])
@@ -2682,6 +2703,7 @@ mixin OptimisticSync<St, T> on ReduxAction<St> {
 
         // Send the value and get the server response (may be null).
         final Object? serverResponse = await sendValueToServer(_sentValue);
+        _checkStoreId();
 
         // Read the current value from the store.
         // WARNING: In push mode this may reflect a server push, not local intent.
@@ -2714,12 +2736,16 @@ mixin OptimisticSync<St, T> on ReduxAction<St> {
         // Release lock and finish.
         _optimisticSyncKeySet.remove(key);
         await _callOnFinish(null);
+        _checkStoreId();
         break;
       } catch (error) {
+        _checkStoreId();
+        if (error is StoreResetException) rethrow;
         // Request failed: release lock, run onFinish(error), then rethrow so the
         // action still fails as before.
         _optimisticSyncKeySet.remove(key);
         await _callOnFinish(error);
+        _checkStoreId();
         rethrow;
       }
     }
@@ -2728,6 +2754,7 @@ mixin OptimisticSync<St, T> on ReduxAction<St> {
   /// Calls [onFinish], applying the returned state if non-null.
   Future<void> _callOnFinish(Object? error) async {
     final newState = await onFinish(error);
+    _checkStoreId();
     if (newState != null) dispatchState(newState);
   }
 
@@ -2989,9 +3016,8 @@ mixin OptimisticSync<St, T> on ReduxAction<St> {
 /// }
 /// ```
 ///
-/// To reset all in-flight locks and revision tracking at once (for example, on
-/// logout or store shutdown), call `store.internalMixinProps.clear()`. Note
-/// this also resets the internal state of all other mixins.
+/// [Store.reset] and [Store.shutdown] clear in-flight locks and revision tracking,
+/// together with the private data of all other mixins.
 ///
 /// Notes:
 /// - It can be combined with [CheckInternet] and [AbortWhenNoInternet].
@@ -3004,6 +3030,8 @@ mixin OptimisticSync<St, T> on ReduxAction<St> {
 /// - Do not combine with [ServerPush] in the same action. Use [ServerPush] in
 ///   a separate action that only handles server pushes.
 ///
+/// [Store.reset] clears this mixin's data and invalidates old actions.
+/// After reset, old requests skip follow-ups, response application and `onFinish`.
 mixin OptimisticSyncWithPush<St, T> on ReduxAction<St> {
   //
   /// Optionally, override [optimisticSyncKeyParams] to differentiate coalescing by
@@ -3386,6 +3414,7 @@ mixin OptimisticSyncWithPush<St, T> on ReduxAction<St> {
           localRevision,
           store.options.deviceId(),
         );
+        _checkStoreId();
 
         // Validate that the developer called informServerRevision().
         if (_informedServerRev == null) {
@@ -3444,6 +3473,7 @@ mixin OptimisticSyncWithPush<St, T> on ReduxAction<St> {
           // Release lock and finish.
           _optimisticSyncKeySet.remove(_currentKey);
           final newState = await onFinish(null);
+          _checkStoreId();
 
           // Break the loop.
           if (newState != null) return newState;
@@ -3452,10 +3482,13 @@ mixin OptimisticSyncWithPush<St, T> on ReduxAction<St> {
       }
       //
       catch (error) {
+        _checkStoreId();
+        if (error is StoreResetException) rethrow;
         // Request failed: release lock, run onFinish(error),
         // then rethrow so the action still fails as before.
         _optimisticSyncKeySet.remove(_currentKey);
         final newState = await onFinish(error);
+        _checkStoreId();
         if (newState != null) dispatchState(newState);
         rethrow;
       }
@@ -3465,12 +3498,13 @@ mixin OptimisticSyncWithPush<St, T> on ReduxAction<St> {
   }
 
   /// Set that tracks which keys are currently locked (requests in flight).
-  Set<Object?> get _optimisticSyncKeySet => store.internalMixinProps.optimisticSyncKeySet;
+  Set<Object?> get _optimisticSyncKeySet =>
+      _store._mixinPropsFor(this).optimisticSyncKeySet;
 
   /// Map used by the [OptimisticSyncWithPush] and [ServerPush] mixins.
   Map<Object?, OptimisticSyncWithPushRevisionEntry>
       get _optimisticSyncWithPushRevisionMap =>
-          store.internalMixinProps.optimisticSyncWithPushRevisionMap;
+          _store._mixinPropsFor(this).optimisticSyncWithPushRevisionMap;
 
   OptimisticSyncWithPushRevisionEntry _getEntry(Object? key) =>
       _optimisticSyncWithPushRevisionMap[key] ??
@@ -3542,10 +3576,8 @@ typedef PushMetadata = ({
 /// pushes do not corrupt the state, and that local optimistic updates are not
 /// overwritten by stale pushes.
 ///
-/// To reset the revision tracking shared with [OptimisticSyncWithPush] at once
-/// (for example, on logout or store shutdown), call
-/// `store.internalMixinProps.clear()`. Note this also resets the internal state
-/// of all other mixins.
+/// [Store.reset] and [Store.shutdown] clear the revision tracking shared with
+/// [OptimisticSyncWithPush], together with the private data of all other mixins.
 ///
 /// Notes:
 /// - This mixin should be used alone. It should not be combined with any other
@@ -3557,6 +3589,8 @@ typedef PushMetadata = ({
 ///   what tells an in-flight [OptimisticSyncWithPush] request that no
 ///   follow-up is needed, and that signal would arrive too late.
 ///
+/// [Store.reset] clears this mixin's data and invalidates old actions.
+/// Revision bookkeeping belongs to the action storeId and is cleared by reset.
 mixin ServerPush<St> on ReduxAction<St> {
   /// You must override this to return the type of the action that uses the
   /// corresponding [OptimisticSyncWithPush] that owns this value (so both
@@ -3691,7 +3725,7 @@ mixin ServerPush<St> on ReduxAction<St> {
 
   Map<Object?, OptimisticSyncWithPushRevisionEntry>
       get _optimisticSyncWithPushRevisionMap =>
-          store.internalMixinProps.optimisticSyncWithPushRevisionMap;
+          _store._mixinPropsFor(this).optimisticSyncWithPushRevisionMap;
 
   void
       _cannot_combine_mixins_CheckInternet_AbortWhenNoInternet_UnlimitedRetryCheckInternet_ServerPush() {
@@ -3805,10 +3839,8 @@ enum Poll {
 /// dispatch(PollPrices(Poll.stop));
 /// ```
 ///
-/// To stop all polling at once (for example, on logout or store shutdown),
-/// without dispatching [Poll.stop] for each key, call
-/// `store.internalMixinProps.clear()`. This cancels every polling timer. Note
-/// it also resets the internal state of all other mixins.
+/// [Store.reset] and [Store.shutdown] cancel every polling timer without requiring
+/// a [Poll.stop] action for each key. They also clear other mixins' private data.
 ///
 /// You can display loading states and errors in your widgets by tracking the
 /// action type that does the work:
@@ -4067,6 +4099,8 @@ enum Poll {
 /// * [Debounce] - If you want to wait for a pause in activity before running the action.
 /// * [NonReentrant] - If you want to prevent overlapping executions of the same action.
 ///
+/// [Store.reset] clears this mixin's data and invalidates old actions.
+/// Reset cancels old cycles; a pending run cannot restart their timers.
 mixin Polling<St> on ReduxAction<St> {
   Poll get poll;
 
@@ -4325,12 +4359,11 @@ mixin Polling<St> on ReduxAction<St> {
 ///   want, as it lets you show a spinner as soon as the action is dispatched.
 ///   You can also check [isWaitingInSequentialQueue] on the action itself.
 ///
-/// - Calling `store.internalMixinProps.clear()` (or `store.shutdown()`) resets
-///   the queues. Actions that are waiting in the queues are discarded: they are
-///   aborted without running, as if a failed action had discarded the queue (see
-///   [discardQueueOnError]). Actions that are already running keep running, and
-///   actions dispatched after the reset start a new queue and won't wait for
-///   them. Note this also resets the internal state of all other mixins.
+/// - [Store.reset] and [Store.shutdown] discard queued actions before their
+///   reducers run. External operations already in progress can still finish.
+///   Reset also changes storeId, so old results are ignored and old actions skip
+///   `after()`. New actions use an empty queue and do not wait for old actions.
+///   Both operations also clear the private data of all other mixins.
 ///
 /// # Combining with other mixins
 ///
@@ -4392,6 +4425,9 @@ mixin Polling<St> on ReduxAction<St> {
 /// [UnlimitedRetryCheckInternet], [OptimisticSync], [OptimisticSyncWithPush]
 /// and [ServerPush]) throw an assertion error in debug mode.
 ///
+/// [Store.reset] clears this mixin's data and invalidates old actions.
+/// Reset discards queued actions. An old owner cannot release a queue belonging
+/// to a new storeId.
 mixin Sequential<St> on ReduxAction<St> {
   //
   /// The usual customization point for separating instances of the SAME TYPE.
@@ -4457,8 +4493,7 @@ mixin Sequential<St> on ReduxAction<St> {
 
   /// Returns `true` if this action was aborted because a previous action in
   /// the same queue failed and returned `true` from [discardQueueOnError], or
-  /// because the queues were reset with `store.internalMixinProps.clear()` (or
-  /// `store.shutdown()`) while it was waiting.
+  /// because [Store.reset] or [Store.shutdown] discarded it while it was waiting.
   bool get wasDiscardedFromSequentialQueue => _wasDiscardedFromSequentialQueue;
   bool _wasDiscardedFromSequentialQueue = false;
 

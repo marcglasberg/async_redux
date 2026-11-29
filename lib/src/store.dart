@@ -18,14 +18,13 @@ import 'package:meta/meta.dart';
 
 part 'action_mixins.dart';
 
+part 'mock_store.dart';
+
 part 'redux_action.dart';
 
 typedef Reducer<St> = FutureOr<St?> Function();
 
-typedef Dispatch<St> = void Function(
-  ReduxAction<St> action, {
-  bool notify,
-});
+typedef Dispatch<St> = void Function(ReduxAction<St> action, {bool notify});
 
 typedef DispatchSync<St> = ActionStatus Function(ReduxAction<St> action, {bool notify});
 
@@ -99,7 +98,6 @@ class Store<St> {
     List<ActionObserver<St>>? this._actionObservers,
     List<StateObserver<St>>? this._stateObservers,
     Persistor<St>? persistor,
-    Persistor<St>? cloudSync,
     this._wrapReduce,
     this._globalErrorObserver,
     int? maxErrorsQueued,
@@ -111,16 +109,12 @@ class Store<St> {
        _processPersistence = (persistor == null)
            ? null //
            : ProcessPersistence(persistor, initialState),
-       _processCloudSync = (cloudSync == null)
-           ? null //
-           : ProcessPersistence(cloudSync, initialState),
        _errors = Queue<UserException>(),
        _maxErrorsQueued = maxErrorsQueued ?? 10,
        _dispatchCount = 0,
        _reduceCount = 0,
        _shutdown = false {
     _processPersistence?.onError = _processPersistorError;
-    _processCloudSync?.onError = _processPersistorError;
 
     // Init the config first, so that it can be used by the dependencies.
     _configuration = configuration?.call(this);
@@ -132,7 +126,6 @@ class Store<St> {
     // store was created). This must come last, since the GlobalErrorObserver may use the
     // store's configuration and dependencies.
     _processPersistence?.processAddedErrors();
-    _processCloudSync?.processAddedErrors();
   }
 
   St _state;
@@ -160,7 +153,8 @@ class Store<St> {
   /// can respond to different environments, if necessary.
   ///
   /// See also:
-  /// - [prop] and [setProp], for saving global values that may change during app execution.
+  /// - [ReduxAction.prop] and [ReduxAction.setProp], for saving values that may
+  ///   change during app execution.
   /// - [dependencies], for injecting dependencies (like services, repositories, etc).
   /// - [configuration], for setting configuration (like feature flags, etc).
   ///
@@ -177,7 +171,8 @@ class Store<St> {
   /// the dependencies.
   ///
   /// See also:
-  /// - [prop] and [setProp], for saving global values that may change during app execution.
+  /// - [ReduxAction.prop] and [ReduxAction.setProp], for saving values that may
+  ///   change during app execution.
   /// - [env], for specifying if the app is running in production, staging, development, etc.
   /// - [configuration], for setting configuration (like feature flags, etc).
   ///
@@ -192,138 +187,54 @@ class Store<St> {
   /// base action that extends [ReduxAction].
   ///
   /// See also:
-  /// - [prop] and [setProp], for saving global values that may change during app execution.
+  /// - [ReduxAction.prop] and [ReduxAction.setProp], for saving values that may
+  ///   change during app execution.
   /// - [dependencies], for injecting dependencies (like services, repositories, etc).
   /// - [env], for specifying if the app is running in production, staging, development, etc.
   ///
   Object? get configuration => _configuration;
 
-  /// Gets the store properties.
-  @visibleForTesting
-  Map<Object?, Object?> get props => _props;
+  V _prop<V>(Object? key) => _props[key] as V;
 
-  /// Gets a property from the store.
-  /// This can be used to save global values, but scoped to the store.
-  /// For example, you could save timers, streams or futures used by actions.
-  ///
-  /// ```dart
-  /// setProp("timer", Timer(Duration(seconds: 1), () => print("tick")));
-  /// var timer = prop<Timer>("timer");
-  /// timer.cancel();
-  /// ```
-  ///
-  /// This is also directly accessible in [ReduxAction], as `prop`.
-  ///
-  /// See also: [setProp] and [env].
-  V prop<V>(Object? key) => _props[key] as V;
+  void _setProp(Object? key, Object? value) => _props[key] = value;
 
-  /// Sets a property in the store.
-  /// This can be used to save global values, but scoped to the store.
-  /// For example, you could save timers, streams or futures used by actions.
-  ///
-  /// ```dart
-  /// setProp("timer", Timer(Duration(seconds: 1), () => print("tick")));
-  /// var timer = prop<Timer>("timer");
-  /// timer.cancel();
-  /// ```
-  ///
-  /// This is also directly accessible in [ReduxAction], as `prop`.
-  ///
-  /// See also: [prop] and [env].
-  void setProp(Object? key, Object? value) => _props[key] = value;
-
-  /// The [disposeProps] method is used to clean up resources associated with
-  /// the store's properties, by stopping, closing, ignoring and removing timers,
-  /// streams, sinks, and futures that are saved as properties in the store.
-  ///
-  /// In more detail: This method accepts an optional predicate function that
-  /// takes a prop `key` and a `value` as an argument and returns a boolean.
-  ///
-  /// * If you don't provide a predicate function, all properties which are
-  /// `Timer`, `Future`, or `Stream` related will be closed/cancelled/ignored as
-  /// appropriate, and then removed from the props. Other properties will not be
-  /// removed.
-  ///
-  /// * If the predicate function is provided and returns `true` for a given
-  /// property, that property will be removed from the props and, if the property
-  /// is also a `Timer`, `Future`, or `Stream` related, it will be
-  /// closed/cancelled/ignored as appropriate.
-  ///
-  /// * If the predicate function is provided and returns `false` for a given
-  /// property, that property will not be removed from the props, and it will
-  /// not be closed/cancelled/ignored.
-  ///
-  /// This method is particularly useful when the store is being shut down,
-  /// right before or after you called the [shutdown] method.
-  ///
-  /// Example usage:
-  ///
-  /// ```dart
-  /// // Dispose of all Timers, Futures, Stream related etc.
-  /// store.disposeProps();
-  ///
-  /// // Dispose only Timers.
-  /// store.disposeProps(({Object? key, Object? value}) => value is Timer);
-  /// ```
-  ///
-  /// Note: The provided mixins, like [Polling], [Throttle], [Debounce] etc, also use
-  /// some props that you can dispose by doing `store.internalMixinProps.clear()`;
-  ///
-  /// See also: [disposeProp], to dispose a single property by its key.
-  ///
-  void disposeProps([bool Function({Object? key, Object? value})? predicate]) {
-    var keysToRemove = [];
-
-    for (var MapEntry(key: key, value: value) in _props.entries) {
-      final removeIt = predicate?.call(key: key, value: value) ?? true;
-
-      if (removeIt) {
-        final ifTimerFutureStream = _closeTimerFutureStream(value);
-
-        // Removes the key if the predicate was provided and returned true,
-        // or it was not provided but the value is Timer/Future/Stream.
-        if ((predicate != null) || ifTimerFutureStream) keysToRemove.add(key);
-      }
+  Future<void> _disposeProps([
+    bool Function({Object? key, Object? value})? predicate,
+  ]) {
+    final selected = <Object?, Object?>{};
+    for (final MapEntry(key: key, value: value) in _props.entries) {
+      final removeIt = predicate?.call(key: key, value: value) ??
+          (value is Timer ||
+              value is Future ||
+              value is StreamSubscription ||
+              value is StreamConsumer ||
+              value is Sink);
+      if (removeIt) selected[key] = value;
     }
 
-    // After the iteration, remove all keys at the same time.
-    keysToRemove.forEach((key) => _props.remove(key));
+    for (final key in selected.keys) {
+      _props.remove(key);
+    }
+    return Future.wait<void>(selected.values.map(_closeTimerFutureStream));
   }
 
-  /// Uses [disposeProps] to dispose and a single property identified by
-  /// its key [keyToDispose], and remove it from the props.
-  ///
-  /// This method will close/cancel/ignore the property if it's a Timer,
-  /// Future, or Stream related object, and then remove it from the props.
-  ///
-  /// Example usage:
-  ///
-  /// ```dart
-  /// // Dispose a specific timer property
-  /// store.disposeProp("myTimer");
-  /// ```
-  void disposeProp(Object? keyToDispose) {
-    disposeProps(({Object? key, Object? value}) => key == keyToDispose);
-  }
+  Future<void> _disposeProp(Object? keyToDispose) =>
+      _disposeProps(({Object? key, Object? value}) => key == keyToDispose);
 
-  /// If [obj] is a timer, future or stream related, it will be closed/cancelled/ignored,
-  /// and `true` will be returned. For other object types, the method returns `false`.
-  bool _closeTimerFutureStream(Object? obj) {
-    if (obj is Timer)
-      obj.cancel();
-    else if (obj is Future)
-      obj.ignore();
-    else if (obj is StreamSubscription)
-      obj.cancel();
-    else if (obj is StreamConsumer)
-      obj.close();
-    else if (obj is Sink)
-      obj.close();
-    else
-      return false;
-
-    return true;
-  }
+  /// Starts cleanup immediately and captures synchronous and asynchronous failures.
+  /// Ordinary values need no cleanup. Stored Futures are ignored, not awaited.
+  Future<void> _closeTimerFutureStream(Object? obj) => Future<void>.sync(() async {
+        if (obj is Timer)
+          obj.cancel();
+        else if (obj is Future)
+          obj.ignore();
+        else if (obj is StreamSubscription)
+          await obj.cancel();
+        else if (obj is StreamConsumer)
+          await obj.close();
+        else if (obj is Sink)
+          obj.close();
+      });
 
   DateTime _stateTimestamp;
 
@@ -345,8 +256,6 @@ class Store<St> {
 
   final ProcessPersistence<St>? _processPersistence;
 
-  final ProcessPersistence<St>? _processCloudSync;
-
   final GlobalErrorObserver<St> Function(Store<St>)? _globalErrorObserver;
 
   final WrapReduce<St>? _wrapReduce;
@@ -362,6 +271,10 @@ class Store<St> {
   final int _maxErrorsQueued;
 
   bool _shutdown;
+  int _storeId = 0;
+  bool _isResetting = false;
+  ReduxAction<St>? _resetStateAction;
+  Object? _lastResetError;
 
   // For testing:
   int _dispatchCount;
@@ -400,19 +313,6 @@ class Store<St> {
     _processPersistence?.pause();
   }
 
-  /// Pause the [CloudSync] temporarily.
-  ///
-  /// When [pauseCloudSync] is called, the cloud sync will not start a new persistence process,
-  /// until method [resumeCloudSync] is called. This will not affect the current persistence
-  /// process, if one is currently running.
-  ///
-  /// Note: A cloud sync process starts when the [CloudSync.persistDifference] method is called,
-  /// and finishes when the future returned by that method completes.
-  ///
-  void pauseCloudSync() {
-    _processCloudSync?.pause();
-  }
-
   /// Persists the current state (if it's not yet persisted), then pauses the [Persistor]
   /// temporarily.
   ///
@@ -432,35 +332,10 @@ class Store<St> {
     _processPersistence?.persistAndPause();
   }
 
-  /// Saves the current state (if it's not yet saved) to the cloud, then pauses
-  /// the [CloudSync] temporarily.
-  ///
-  /// When [persistAndPauseCloudSync] is called, if no cloud save process is running, it
-  /// will immediately start a new save process (ignoring [CloudSync.throttle]).
-  /// If one is currently running, it will not be affected, and the state at the time of
-  /// the call will be saved as soon as it finishes (if it's not yet saved).
-  ///
-  /// Then, the CloudSync will not start another cloud save process, until method
-  /// [resumeCloudSync] is called. State changes made after the call are only saved
-  /// when it's resumed.
-  ///
-  /// Note: A cloud save process starts when the [CloudSync.persistDifference] method is called,
-  /// and finishes when the future returned by that method completes.
-  ///
-  void persistAndPauseCloudSync() {
-    _processCloudSync?.persistAndPause();
-  }
-
   /// Resumes persistence by the [Persistor],
   /// after calling [pausePersistor] or [persistAndPausePersistor].
   void resumePersistor() {
     _processPersistence?.resume();
-  }
-
-  /// Resumes persistence by the [CloudSync],
-  /// after calling [pauseCloudSync] or [persistAndPauseCloudSync].
-  void resumeCloudSync() {
-    _processCloudSync?.resume();
   }
 
   /// Asks the [Persistor] to save the [initialState] in the local persistence.
@@ -468,12 +343,6 @@ class Store<St> {
   /// the [initialState] later.
   Future<void> saveInitialStateInPersistence(St initialState) async =>
       _processPersistence?.saveInitialState(initialState);
-
-  /// Asks the [CloudSync] to save the [initialState] in the cloud.
-  /// If a save is running, it waits for it to finish first, so that it can't overwrite
-  /// the [initialState] later.
-  Future<void> saveInitialStateInCloud(St initialState) async =>
-      _processCloudSync?.saveInitialState(initialState);
 
   /// Asks the [Persistor] to read the state from the local persistence.
   /// Important: If you use this, you MUST put this state into the store.
@@ -483,31 +352,14 @@ class Store<St> {
   /// state. State changes made while the state is being read are saved after it's read.
   Future<St?> readStateFromPersistence() async => _processPersistence?.readState();
 
-  /// Asks the [CloudSync] to read the state from the cloud.
-  /// Important: If you use this, you MUST put this state into the store.
-  /// The CloudSync will assume that's the case, and will not work properly otherwise.
-  ///
-  /// If a save is running, it waits for it to finish first, so that it reads the saved
-  /// state. State changes made while the state is being read are saved after it's read.
-  Future<St?> readStateFromCloudSync() async => _processCloudSync?.readState();
-
   /// Asks the [Persistor] to delete the saved state from the local persistence.
   /// If a save is running, it waits for it to finish first, so that it can't put the
   /// deleted state back. State changes made while the state is being deleted are saved
   /// after it's deleted.
   Future<void> deleteStateFromPersistence() async => _processPersistence?.deleteState();
 
-  /// Asks the [CloudSync] to delete the saved state from the cloud.
-  /// If a save is running, it waits for it to finish first, so that it can't put the
-  /// deleted state back. State changes made while the state is being deleted are saved
-  /// after it's deleted.
-  Future<void> deleteStateFromCloud() async => _processCloudSync?.deleteState();
-
   /// Gets, from the [Persistor], the last state that was saved to the local persistence.
   St? getLastPersistedStateFromPersistor() => _processPersistence?.lastPersistedState;
-
-  /// Gets, from the [CloudSync], the last state that was saved to the cloud.
-  St? getLastPersistedStateFromCloudSync() => _processCloudSync?.lastPersistedState;
 
   /// Beware: Changes the state directly. Use only for TESTS.
   /// This will not notify the listeners nor complete wait conditions.
@@ -1335,18 +1187,188 @@ class Store<St> {
   /// Call this method to shut down the store.
   /// It won't accept dispatches or change the state anymore.
   ///
-  /// See also: [isShutdown] and [disposeProps].
+  /// See also: [isShutdown] and [ReduxAction.disposeProps].
   void shutdown() {
     _shutdown = true;
-    internalMixinProps.clear();
+    _internalMixinProps.clear();
   }
 
-  /// Properties used internally by the provided mixins.
-  /// You should not use this directly.
-  @internal
-  late final internalMixinProps = _InternalMixinProps(onClear: clearAllExceptions);
+  late final _InternalMixinProps _internalMixinProps = _InternalMixinProps(
+    onClear: clearAllExceptions,
+  );
+
+  // Every mixin access checks the originating action, including after an await.
+  _InternalMixinProps _mixinPropsFor(ReduxAction action) {
+    action._checkStoreId();
+    return _internalMixinProps;
+  }
 
   bool get isShutdown => _shutdown;
+
+  // Reject dispatch before evaluating mocks or other user callbacks.
+  void _checkCanDispatch() {
+    if (_isResetting) {
+      throw StoreException('Cannot dispatch while the store is resetting.');
+    }
+  }
+
+  /// During an app logout, it's useful to call [Store.reset] to help clean up the store
+  /// before another user logs in.
+  ///
+  /// It pauses persistence, removes all props (cancels subscriptions and timers),
+  /// clears mixins, failures and pending dialogs, deletes persisted data,
+  /// installs the given [initialState] and saves it with the local persistor,
+  /// and then resumes persistence before dispatching the given [resetAction].
+  ///
+  /// Note: As soon as [reset] is called, any actions dispatched before it are considered
+  /// "obsolete". They cannot change the store state anymore, and AsyncRedux will try to
+  /// stop them from running by making them throw a [StoreResetException]. They will not
+  /// run any more of their lifecycle methods (even skipping `after()` if it has not
+  /// yet started). These actions will also be prevented from dispatching other actions
+  /// and from accessing props. Any state they return will be thrown away (but note that
+  /// any external operations they started are not cancelled, because AsyncRedux cannot
+  /// automatically cancel them).
+  ///
+  /// All props are removed, including ordinary values and custom objects.
+  /// Custom objects are removed without calling their `dispose()` methods.
+  /// The [resetAction] can initialize props for the new session.
+  ///
+  /// ## Recommendation
+  ///
+  /// Use two separate actions for logout: a `LogoutAction` should first finish the
+  /// external sign-out in its reducer, and then call [reset] with a `ResetAction()`:
+  ///
+  /// ```dart
+  /// await store.reset(ResetAction(), initialState: AppState.initialState());
+  /// ```
+  ///
+  /// Right after calling [reset] you must `return null;` because doing more
+  /// inside `LogoutAction` can now fail (`LogoutAction` is now obsolete, since it was
+  /// dispatched before calling [reset]).
+  ///
+  /// ## Example
+  ///
+  /// In this example, `appRouter`, `authRepo`, `logLogoutError`, `AppState`, and
+  /// `StartAppServicesAction` are defined by your app.
+  ///
+  /// ```dart
+  /// class LogoutAction extends ReduxAction<AppState> {
+  ///   @override
+  ///   Future<AppState?> reduce() async {
+  ///     // Show a waiting screen while signing out.
+  ///     appRouter.go('/please-wait');
+  ///
+  ///     // Stop persistence and registered timers/subscriptions before signing out.
+  ///     store.pausePersistor();
+  ///     await disposeProps();
+  ///
+  ///     // Complete local sign-out even if remote sign-out fails.
+  ///     Object? logoutError;
+  ///     try {
+  ///       await authRepo.logout();
+  ///     } catch (error, stackTrace) {
+  ///       logoutError = error;
+  ///       logLogoutError(error, stackTrace);
+  ///     }
+  ///
+  ///     // Reset handles props, mixins, state, and local persistence.
+  ///     await store.reset(
+  ///       ResetAction(logoutError: logoutError),
+  ///       initialState: AppState.initialState(),
+  ///     );
+  ///     return null;
+  ///   }
+  /// }
+  ///
+  /// class ResetAction extends ReduxAction<AppState> {
+  ///   final Object? logoutError;
+  ///
+  ///   ResetAction({this.logoutError});
+  ///
+  ///   @override
+  ///   Future<AppState?> reduce() async {
+  ///     // Restart the services needed while signed out.
+  ///     // This action can also register new timers/subscriptions with setProp.
+  ///     await dispatchAndWait(StartAppServicesAction());
+  ///
+  ///     // A failed remote sign-out can have its own explanation/retry screen.
+  ///     appRouter.go(logoutError == null ? '/home' : '/logout-failed');
+  ///     return null;
+  ///   }
+  /// }
+  /// ```
+  ///
+  Future<void> reset(ReduxAction<St> resetAction, {required St initialState}) {
+    if (_shutdown || _changeController.isClosed) {
+      throw StoreException('Cannot reset a shut down store.');
+    }
+    if (_isResetting) throw StoreException('The store is already resetting.');
+    if (resetAction.status.isDispatched) {
+      throw StoreException('The reset action was already dispatched.');
+    }
+    _isResetting = true;
+    _storeId++;
+    _lastResetError = null;
+    return _reset(initialState, resetAction);
+  }
+
+  Future<void> _reset(St initialState, ReduxAction<St> action) async {
+    try {
+      pausePersistor();
+      // Start all resource cleanups before awaiting any of them.
+      final cleanup = _disposeProps(({key, value}) => true);
+      _internalMixinProps.clear();
+      _errors.clear();
+      _actionsInProgress.clear();
+      final waits = [
+        ..._stateConditionCompleters.keys,
+        ..._actionConditionCompleters.keys,
+      ];
+      _stateConditionCompleters.clear();
+      _actionConditionCompleters.clear();
+      for (final waiter in waits) {
+        waiter.completeError(const StoreResetException(), StackTrace.current);
+      }
+      await cleanup;
+      await deleteStateFromPersistence();
+      if (_shutdown || _changeController.isClosed) {
+        throw StoreException('The store was shut down during reset.');
+      }
+      final update = UpdateStateAction<St>(initialState);
+      _resetStateAction = update;
+      try {
+        _dispatch(update, notify: true);
+      } finally {
+        _resetStateAction = null;
+      }
+      await saveInitialStateInPersistence(initialState);
+      if (_shutdown || _changeController.isClosed) {
+        throw StoreException('The store was shut down during reset.');
+      }
+      resumePersistor();
+    } catch (error, stackTrace) {
+      pausePersistor();
+      _lastResetError = error;
+      developer.log(
+        'Store reset failed.',
+        name: 'AsyncRedux',
+        level: 1000,
+        error: error,
+        stackTrace: stackTrace,
+      );
+      rethrow;
+    } finally {
+      _isResetting = false;
+    }
+    try {
+      dispatch(action);
+    } catch (error) {
+      // A synchronous initialization failure has already gone through its own
+      // action error pipeline. Preserve it when reset was awaited by an old action.
+      _lastResetError = error;
+      rethrow;
+    }
+  }
 
   /// Dispatches the action, applying its reducer, and possibly changing the store state.
   /// The action may be sync or async.
@@ -1456,12 +1478,14 @@ class Store<St> {
   /// - [dispatchSync] which dispatches sync actions, and throws if the action is async.
   ///
   List<ReduxAction<St>> dispatchAll(List<ReduxAction<St>> actions, {bool notify = true}) {
+    final storeId = _storeId;
     // A sync action may throw synchronously. Keep the first error, so that all actions are
     // still dispatched before it is rethrown.
     Object? firstError;
     StackTrace? firstStackTrace;
 
     for (var action in actions) {
+      if (storeId != _storeId) throw const StoreResetException();
       try {
         dispatch(action, notify: notify);
       } catch (error, stackTrace) {
@@ -1472,20 +1496,21 @@ class Store<St> {
       }
     }
 
+    if (storeId != _storeId) throw const StoreResetException();
     if (firstError != null) Error.throwWithStackTrace(firstError, firstStackTrace!);
 
     return actions;
   }
 
-  /// Dispatches all given [actions] in parallel, applying their reducers, and possibly changing
-  /// the store state. The actions may be sync or async. It returns a [Future] that resolves when
-  /// ALL actions finish.
+  /// The [dispatchAndWaitAll] dispatches all given [actions] in parallel, applying their
+  /// reducers, and possibly changing the store state. The actions may be sync or async.
+  /// The returned [Future] resolves when ALL actions finish.
   ///
   /// ```dart
   /// var actions = await store.dispatchAndWaitAll([BuyAction('IBM'), SellAction('TSLA')]);
   /// ```
   ///
-  /// Note this is exactly the same as doing:
+  /// This has the same usual waiting behavior as:
   ///
   /// ```dart
   /// var action1 = BuyAction('IBM');
@@ -1516,9 +1541,15 @@ class Store<St> {
     List<ReduxAction<St>> actions, {
     bool notify = true,
   }) async {
+    final storeId = _storeId;
     var futures = <Future<ActionStatus>>[];
+    bool interrupted = false;
 
     for (var action in actions) {
+      if (storeId != _storeId) {
+        interrupted = true;
+        break;
+      }
       // A sync action may throw synchronously. Turn it into a failed future, so that
       // all actions are still dispatched and waited for, before the error is rethrown.
       Future<ActionStatus> future;
@@ -1530,7 +1561,7 @@ class Store<St> {
       futures.add(future);
     }
     await Future.wait(futures);
-
+    if (interrupted) throw const StoreResetException();
     return actions;
   }
 
@@ -1854,10 +1885,8 @@ class Store<St> {
   /// Clears the failures of all action types, so that [isFailed] is false and
   /// [exceptionFor] is null for all of them. The widgets that use them are rebuilt.
   ///
-  /// You rarely need to call this yourself, since `store.internalMixinProps.clear()`
-  /// (which you call on logout) and [shutdown] already call it. The failures kept for
-  /// actions with a [ReduxAction.statusKey] (one per key that failed) are also released
-  /// here.
+  /// The failures kept for actions with a [ReduxAction.statusKey]
+  /// (one per key that failed) are also released here.
   void clearAllExceptions() {
     if (_failedActions.isEmpty) return;
     _failedActions.clear();
@@ -1943,8 +1972,8 @@ class Store<St> {
   /// `AbortDispatchException`), its error is added here together with the action's
   /// `statusKey`. Only the type, the key and the error are kept, not the action, so that
   /// it doesn't stay in memory. A failure is removed when an action of the same type and
-  /// `statusKey` is dispatched again, by [clearExceptionFor], or by [clearAllExceptions]
-  /// (which `internalMixinProps.clear()` and [shutdown] call). Use [isFailed],
+  /// `statusKey` is dispatched again, by [clearExceptionFor], or by [clearAllExceptions].
+  /// Use [isFailed],
   /// [exceptionFor] and [clearExceptionFor] to know if you should display some error
   /// message due to an action failure.
   ///
@@ -1961,14 +1990,22 @@ class Store<St> {
   /// Admission errors escape directly; execution errors go through wrapError.
   /// Keep the sync path synchronous and the async path's await points unchanged.
   FutureOr<ActionStatus> _dispatch(ReduxAction<St> action, {required bool notify}) {
-    // Even abortDispatch may read the store or dispatch another action.
-    action.setStore(this);
+    if (_isResetting && !identical(action, _resetStateAction)) _checkCanDispatch();
+    if (action.status.isDispatched && action._storeId != _storeId) {
+      throw StoreException(
+        'The action was already dispatched. '
+        'Please, create a new action each time.',
+      );
+    }
+    // Capture before any user hook. Preserve dispatch overrides such as MockStore.
+    action._setStore(this);
 
     if (_abortDispatch(action)) {
       action._status = action._status.copy(isDispatchAborted: true);
       return action._status;
     }
 
+    action._checkStoreId();
     _dispatchCount++;
     if (action.status.isDispatched) {
       throw StoreException(
@@ -1981,11 +2018,12 @@ class Store<St> {
 
     if (_actionObservers != null) {
       for (final observer in _actionObservers) {
+        if (!action._isCurrent) break;
         _observeAction(observer, action, ini: true);
       }
     }
 
-    _startAction(action);
+    if (action._isCurrent) _startAction(action);
     return action.isSync()
         ? _runActionSync(action, notify: notify)
         : _runActionAsync(action, notify: notify);
@@ -2025,13 +2063,14 @@ class Store<St> {
 
     // Only acquire a key once the action's own admission check allows dispatch.
     if (action.abortDispatch()) return true;
+    action._checkStoreId();
 
     if (action is UnlimitedRetryCheckInternet) return isWaiting(action.runtimeType);
 
     if (action is NonReentrant) {
       final key = (action as NonReentrant).computeNonReentrantKey();
       action._nonReentrantKey = key;
-      final keys = internalMixinProps.nonReentrantKeySet;
+      final keys = _mixinPropsFor(action).nonReentrantKeySet;
       if (keys.contains(key)) return true;
       keys.add(key);
     }
@@ -2042,7 +2081,7 @@ class Store<St> {
   }
 
   bool _abortFresh(Fresh action) {
-    final map = internalMixinProps.freshKeyMap;
+    final map = _mixinPropsFor(action).freshKeyMap;
     action._keysRemoved = false;
     action._freshKey = action.computeFreshKey();
     action._current = map[action._freshKey];
@@ -2062,7 +2101,7 @@ class Store<St> {
   }
 
   void _finishFresh(Fresh action) {
-    final map = internalMixinProps.freshKeyMap;
+    final map = _mixinPropsFor(action).freshKeyMap;
     if (!action._keysRemoved &&
         action.status.originalError != null &&
         action._freshKey != null) {
@@ -2083,7 +2122,7 @@ class Store<St> {
   bool _abortThrottle(Throttle action) {
     final lock = action.lockBuilder();
     final now = DateTime.now().toUtc();
-    final locks = internalMixinProps.throttleLockMap;
+    final locks = _mixinPropsFor(action).throttleLockMap;
     if (!action.ignoreThrottle) {
       final expiresAt = locks[lock];
       if (expiresAt != null && expiresAt.isAfter(now)) return true;
@@ -2096,7 +2135,7 @@ class Store<St> {
   }
 
   void _finishThrottle(Throttle action) {
-    final locks = internalMixinProps.throttleLockMap;
+    final locks = _mixinPropsFor(action).throttleLockMap;
     if (action.removeLockOnError && action.status.originalError != null) {
       if (action._ownLockExpiresAt != null &&
           identical(locks[action._ownLock], action._ownLockExpiresAt)) {
@@ -2131,11 +2170,12 @@ class Store<St> {
     Object? originalError;
 
     try {
+      action._checkStoreId();
       final result = action.before();
       if (result is Future) throw StoreException(_beforeTypeErrorMsg);
       action._status = action._status.copy(hasFinishedMethodBefore: true);
 
-      if (!_shutdown) {
+      if (!_shutdown && action._isCurrent) {
         _runReducer(action, notify: notify);
         action._status = action._status.copy(hasFinishedMethodReduce: true);
       }
@@ -2162,11 +2202,12 @@ class Store<St> {
     Object? originalError;
 
     try {
+      action._checkStoreId();
       final before = _runBefore(action);
       if (before is Future) await before;
       action._status = action._status.copy(hasFinishedMethodBefore: true);
 
-      if (!_shutdown) {
+      if (!_shutdown && action._isCurrent) {
         final reduce = _runReducer(action, notify: notify);
         if (reduce is Future) await reduce;
         action._status = action._status.copy(hasFinishedMethodReduce: true);
@@ -2190,6 +2231,7 @@ class Store<St> {
   }
 
   FutureOr<void> _beforeWithoutSequential(ReduxAction<St> action) {
+    action._checkStoreId();
     if (action is CheckInternet) return _beforeWithCheckInternet(action);
     if (action is AbortWhenNoInternet) return _beforeWithAbortWhenNoInternet(action);
     return action.before();
@@ -2201,7 +2243,7 @@ class Store<St> {
         ._cannot_combine_mixins_UnlimitedRetryCheckInternet_Debounce_OptimisticSync_OptimisticSyncWithPush_ServerPush_Sequential();
     // Reserve synchronously, before any user hook or await, to keep dispatch order.
     final key = sequential.computeSequentialKey();
-    final queue = internalMixinProps.sequentialQueueMap.putIfAbsent(key, () => []);
+    final queue = _mixinPropsFor(action).sequentialQueueMap.putIfAbsent(key, () => []);
     final completer = Completer<bool>();
     final mustWait = queue.isNotEmpty;
     queue.add(completer);
@@ -2217,10 +2259,9 @@ class Store<St> {
       } finally {
         sequential._isWaitingInSequentialQueue = false;
       }
-      if (discarded) {
-        sequential._wasDiscardedFromSequentialQueue = true;
-        throw AbortDispatchException();
-      }
+      if (discarded) sequential._wasDiscardedFromSequentialQueue = true;
+      action._checkStoreId();
+      if (discarded) throw AbortDispatchException();
     }
     await _beforeWithoutSequential(action);
   }
@@ -2235,7 +2276,9 @@ class Store<St> {
     bool discard = false;
     try {
       final error = action.status.originalError;
-      if (error != null) discard = action.discardQueueOnError(error);
+      if (error != null && action._isCurrent) {
+        discard = action.discardQueueOnError(error);
+      }
     } finally {
       queue.remove(completer);
       if (discard) {
@@ -2246,7 +2289,7 @@ class Store<St> {
         queue.first.complete(false);
       }
       // An old owner must leave a replacement queue created after clear() alone.
-      final map = internalMixinProps.sequentialQueueMap;
+      final map = _mixinPropsFor(action).sequentialQueueMap;
       if (queue.isEmpty && identical(map[action._sequentialKey], queue)) {
         map.remove(action._sequentialKey);
       }
@@ -2258,7 +2301,10 @@ class Store<St> {
     check
         ._cannot_combine_mixins_CheckInternet_AbortWhenNoInternet_UnlimitedRetryCheckInternet_ServerPush();
     await action.before();
-    if (!await check.hasConnection()) throw AbortDispatchException();
+    action._checkStoreId();
+    final connected = await check.hasConnection();
+    action._checkStoreId();
+    if (!connected) throw AbortDispatchException();
   }
 
   Future<void> _beforeWithCheckInternet(ReduxAction<St> action) async {
@@ -2266,7 +2312,10 @@ class Store<St> {
     check
         ._cannot_combine_mixins_CheckInternet_AbortWhenNoInternet_UnlimitedRetryCheckInternet_ServerPush();
     await action.before();
-    if (!await check.hasConnection()) {
+    action._checkStoreId();
+    final connected = await check.hasConnection();
+    action._checkStoreId();
+    if (!connected) {
       throw check.connectionException().withDialog(check.ifOpenDialog);
     }
   }
@@ -2278,10 +2327,19 @@ class Store<St> {
     Object? originalError, {
     required bool notify,
   }) {
+    if (!action._isCurrent || action._status._wasReset) {
+      action._status = action._status._abortByReset();
+      _actionsInProgress.remove(action);
+      return;
+    }
     // _runAfter marks completion in finally, even when after itself throws. This
     // also prevents a second call if error handling fails after running after.
     if (!action._status.hasFinishedMethodAfter) _runAfter(action);
 
+    if (!action._isCurrent) {
+      action._status = action._status._abortByReset();
+      return;
+    }
     if (_actionsInProgress.remove(action)) _checkAllActionConditions(action);
 
     // Rebuild widgets that queried waiting/failure status, even with notify=false.
@@ -2297,25 +2355,28 @@ class Store<St> {
 
     if (_actionObservers != null) {
       for (final observer in _actionObservers) {
+        if (!action._isCurrent) break;
         _observeAction(observer, action, ini: false);
       }
     }
   }
 
   void _runAfter(ReduxAction<St> action) {
+    if (!action._isCurrent || action._status._wasReset) return;
     try {
       try {
         action.after();
       } finally {
         // Cleanup is part of finalization even when user code omits super or throws.
         if (action is NonReentrant) {
-          internalMixinProps.nonReentrantKeySet.remove(action._nonReentrantKey);
+          _mixinPropsFor(action).nonReentrantKeySet.remove(action._nonReentrantKey);
         }
         if (action is Throttle) _finishThrottle(action as Throttle);
         if (action is Fresh) _finishFresh(action as Fresh);
         if (action is Sequential) _finishSequential(action as Sequential);
       }
     } catch (error, stackTrace) {
+      if (!action._isCurrent || error is StoreResetException) return;
       // Report asynchronously without replacing the action's own error.
       _throws(
         "Method '${action.runtimeType}.after()' "
@@ -2329,10 +2390,11 @@ class Store<St> {
   }
 
   FutureOr<void> _runReducer(ReduxAction<St> action, {required bool notify}) {
+    action._checkStoreId();
     _reduceCount++;
     _checkReducerType(action.reduce);
 
-    if (action.ifWrapReduceOverridden() || _hasStoreReducerMixin(action)) {
+    if (action._ifWrapReduceOverridden() || _hasStoreReducerMixin(action)) {
       return _runWrappedReducer(action, notify: notify);
     }
 
@@ -2355,8 +2417,8 @@ class Store<St> {
   }
 
   Future<void> _runWrappedReducer(ReduxAction<St> action, {required bool notify}) {
-    assert(action.ifWrapReduceOverridden() || _hasStoreReducerMixin(action));
-    if (action.ifWrapReduceOverridden_Sync()) {
+    assert(action._ifWrapReduceOverridden() || _hasStoreReducerMixin(action));
+    if (action._ifWrapReduceOverridden_Sync()) {
       throw StoreException(
         "The ${action.runtimeType}.wrapReduce method "
         "should return `Future<St?>`, not `<St>` or `<St?>`.",
@@ -2372,7 +2434,7 @@ class Store<St> {
     final Future<St?> result;
     if (_hasStoreReducerMixin(action)) {
       action._wrapReduceInStore = true;
-      final wrapped = action.ifWrapReduceOverridden()
+      final wrapped = action._ifWrapReduceOverridden()
           ? () => action.wrapReduce(reduce)
           : reduce;
       if (action is Debounce) {
@@ -2402,7 +2464,7 @@ class Store<St> {
     action
         ._cannot_combine_mixins_UnlimitedRetries_Debounce_OptimisticCommand_OptimisticSync_OptimisticSyncWithPush_ServerPush_Polling();
     final key = action.computePollingKey();
-    final map = internalMixinProps.pollingMap;
+    final map = _mixinPropsFor(action).pollingMap;
     switch (action.poll) {
       case Poll.start:
         if (map.containsKey(key)) return null;
@@ -2419,8 +2481,9 @@ class Store<St> {
   }
 
   Future<St?> _startPollingCycle(Polling action, Object key, Reducer<St> reduce) async {
+    action._checkStoreId();
     final id = Object();
-    internalMixinProps.pollingMap[key] = (id: id, timer: null);
+    _mixinPropsFor(action).pollingMap[key] = (id: id, timer: null);
     if (!action.pollWaitsForRun) {
       _schedulePollingTick(action, key, id);
       return reduce();
@@ -2434,10 +2497,12 @@ class Store<St> {
   }
 
   void _schedulePollingTick(Polling action, Object key, Object id) {
-    final map = internalMixinProps.pollingMap;
+    if (!action._isCurrent) return;
+    final map = _mixinPropsFor(action).pollingMap;
     // A stopped or replaced cycle must never schedule a new tick.
     if (!identical(map[key]?.id, id)) return;
     final timer = Timer(action.pollInterval, () {
+      if (!action._isCurrent) return;
       if (!identical(map[key]?.id, id)) return;
       map[key] = (id: id, timer: null);
       if (!action.pollWaitsForRun) {
@@ -2462,6 +2527,7 @@ class Store<St> {
     UnlimitedRetryCheckInternet action,
     Reducer<St> reduce,
   ) async {
+    action._checkStoreId();
     FutureOr<St?> newState;
     bool hasInternet = true;
     try {
@@ -2470,6 +2536,7 @@ class Store<St> {
         throw const UserException('');
       }
 
+      action._checkStoreId();
       if (action.attempts == 0) {
         action.printRetries('Trying ${action.runtimeType}.');
       } else {
@@ -2480,7 +2547,8 @@ class Store<St> {
       newState = reduce();
       if (newState is Future) newState = await newState;
     } catch (error) {
-      if (error is AbortDispatchException) rethrow;
+      action._checkStoreId();
+      if (error is AbortDispatchException || error is StoreResetException) rethrow;
       if (!hasInternet) {
         if (action.attempts == 0) {
           action.printRetries(
@@ -2514,10 +2582,12 @@ class Store<St> {
     FutureOr<St?> result;
     try {
       await action.microtask;
+      action._checkStoreId();
       result = reduce();
       if (result is Future) result = await result;
     } catch (error) {
-      if (error is AbortDispatchException) rethrow;
+      action._checkStoreId();
+      if (error is AbortDispatchException || error is StoreResetException) rethrow;
       action._attempts++;
       if (action.maxRetries >= 0 && action._attempts > action.maxRetries) rethrow;
       if (!action.shouldRetry(error, action._attempts)) rethrow;
@@ -2535,11 +2605,12 @@ class Store<St> {
     action
         ._cannot_combine_mixins_UnlimitedRetryCheckInternet_Debounce_OptimisticSync_OptimisticSyncWithPush_ServerPush_Sequential();
     final lock = action.lockBuilder();
-    final map = internalMixinProps.debounceLockMap;
+    final map = _mixinPropsFor(action).debounceLockMap;
     var run = (map[lock] ?? 0) + 1;
     if (run > Debounce._SAFE_INTEGER) run = 0;
     map[lock] = run;
     await Future.delayed(action.debounce);
+    action._checkStoreId();
     if (map[lock] != run) return null;
     map.remove(lock);
     return reduce();
@@ -2564,6 +2635,7 @@ class Store<St> {
     ReduxAction<St> action, {
     required bool notify,
   }) => result.then((state) {
+    if (!action._isCurrent) return;
     _commitState(state, action, notify: notify);
 
     if (action._completedFuture) {
@@ -2601,7 +2673,7 @@ class Store<St> {
   /// avoiding the cost of state equality checks. Outside shutdown, state observers
   /// and persistors see even null/identical results; they decide how to handle them.
   void _commitState(St? state, ReduxAction<St> action, {required bool notify}) {
-    if (_shutdown) return;
+    if (_shutdown || !action._isCurrent) return;
 
     final previousState = _state;
     if ((state != null && !identical(_state, state)) ||
@@ -2617,12 +2689,12 @@ class Store<St> {
     final newState = _state;
     if (_stateObservers != null) {
       for (final observer in _stateObservers) {
+        if (!action._isCurrent) return;
         _observeState(observer, action, previousState, newState, null);
       }
     }
 
-    _processPersistence?.process(action, newState);
-    _processCloudSync?.process(action, newState);
+    if (action._isCurrent) _processPersistence?.process(action, newState);
   }
 
   /// Transform and record the error, run after, then queue a dialog or mark an abort.
@@ -2632,15 +2704,34 @@ class Store<St> {
     Object error,
     StackTrace stackTrace,
   ) {
+    if (!action._isCurrent || error is StoreResetException) {
+      action._status = action._status._abortByReset();
+      if (identical(error, _lastResetError)) {
+        _lastResetError = null;
+        return error;
+      }
+      if (error is! StoreResetException && error is! AbortDispatchException) {
+        developer.log(
+          'Error from an invalidated action.',
+          name: 'AsyncRedux',
+          level: 1000,
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+      return null;
+    }
     if (_stateObservers != null) {
       for (final observer in _stateObservers) {
         // Read the live state for each observer, including after nested dispatches.
+        if (!action._isCurrent) return null;
         _observeState(observer, action, _state, _state, error);
       }
     }
 
     action._status = action._status.copy(originalError: error);
     final wrappedError = _wrapActionError(action, error, stackTrace);
+    if (!action._isCurrent) return null;
     action._status = action._status.copy(wrappedError: wrappedError);
 
     // Store only type/key/error, without keeping the action alive.
@@ -2650,6 +2741,7 @@ class Store<St> {
 
     _runAfter(action);
 
+    if (!action._isCurrent) return null;
     if (wrappedError is UserException) {
       if (wrappedError.ifOpenDialog) {
         _addError(wrappedError);
@@ -2674,7 +2766,7 @@ class Store<St> {
     } catch (replacement) {
       wrappedError = replacement;
     }
-    if (wrappedError == null) return null;
+    if (wrappedError == null || !action._isCurrent) return null;
 
     // Factory errors escape this pipeline, but finalization must still run after.
     final observer = _globalErrorObserver?.call(this);
@@ -2695,7 +2787,7 @@ class Store<St> {
     }
   }
 
-  /// Processes errors thrown by the [Persistor] (or the cloud-sync) when persisting the state.
+  /// Processes errors thrown by the [Persistor] when persisting the state.
   /// The [error] was already processed by [Persistor.wrapError], while [originalError] is the
   /// error before it. The error is given to the [GlobalErrorObserver], if defined. Then:
   /// - If the processed error is a [UserException], it's added to the error queue.
@@ -2706,6 +2798,16 @@ class Store<St> {
     Object originalError,
     StackTrace stackTrace,
   ) {
+    if (_isResetting) {
+      developer.log(
+        'Persistence diagnostic during reset.',
+        name: 'AsyncRedux',
+        level: 1000,
+        error: originalError,
+        stackTrace: stackTrace,
+      );
+      return null;
+    }
     Object? errorOrNull = error;
 
     var globalErrorObserver = _globalErrorObserver?.call(this);
@@ -2800,7 +2902,7 @@ class Store<St> {
     GlobalErrorSource source,
     bool? observerIni,
   ) {
-    if (_isReportingObserverError) {
+    if (!action._isCurrent || _isReportingObserverError) {
       _logObserverError(error, stackTrace, source);
       return;
     }
@@ -2828,6 +2930,10 @@ class Store<St> {
         stackTrace = replacementStack;
       }
 
+      if (!action._isCurrent) {
+        _logObserverError(error, stackTrace, source);
+        return;
+      }
       if (processedError is UserException) {
         if (processedError.ifOpenDialog) {
           _addError(processedError);
@@ -2903,6 +3009,12 @@ class ActionStatus {
     required this.context,
   });
 
+  ActionStatus _abortByReset() => copy(
+    isDispatchAborted: true,
+    originalError: const StoreResetException(),
+    wrappedError: const StoreResetException(),
+  );
+
   /// Returns true if the action was already dispatched. An action cannot be dispatched
   /// more than once, which means that you have to create a new action each time.
   ///
@@ -2923,20 +3035,24 @@ class ActionStatus {
   /// Is false if it has not yet finished executing.
   final bool hasFinishedMethodAfter;
 
+  bool get _wasReset => isDispatchAborted && originalError is StoreResetException;
+
   /// Is true if the action was:
   /// - Aborted with the [ReduxAction.abortDispatch] method,
   /// - If an [AbortDispatchException] was thrown by the action's `before` or `reduce`
   ///   methods (and survived the `wrapError` and `globalErrorObserver`). Or,
   /// - Rejected because the store was already shut down when dispatched.
+  /// - Invalidated by [Store.reset].
   ///
   /// Calling [Store.shutdown] during execution does not guarantee a particular
   /// final action status.
   final bool isDispatchAborted;
 
-  /// Holds the error thrown by the action's before/reduce methods, if any.
-  /// This may or may not be equal to the error thrown by the action, because the original error
-  /// will still be processed by the action's `wrapError` and the `globalErrorObserver`. However,
-  /// if `originalError` is non-null, it means the reducer did not finish running.
+  /// The [originalError] holds the original error thrown by the action's before/reduce
+  /// methods, if any. This may or may not be equal to the final error thrown by the
+  /// action, because the original error may still be changed by the action's `wrapError`
+  /// and the `globalErrorObserver` which run after the reducer. If `originalError` is
+  /// non-null, it usually means the reducer did not finish running.
   final Object? originalError;
 
   /// Holds the error thrown by the action. This may or may not be the same as `originalError`,
@@ -2969,14 +3085,11 @@ class ActionStatus {
   /// ```
   bool get isCompletedOk => isCompleted && (originalError == null);
 
-  /// Returns true only if the action has completed (the 'after' method already ran), but either
-  /// the 'before' or the 'reduce' methods have thrown an error. If this is true, it indicates that
-  /// the reducer could NOT complete, and could not return a value to change the state.
+  /// Returns true if the action has completed with an [originalError].
   bool get isCompletedFailed => isCompleted && (originalError != null);
 
-  /// Returns true only if the action has completed executing, either with or without errors.
-  /// If this is true, the 'after' method already ran.
-  bool get isCompleted => hasFinishedMethodAfter;
+  /// Returns true when execution has finished.
+  bool get isCompleted => hasFinishedMethodAfter || _wasReset;
 
   ActionStatus copy({
     bool? isDispatched,
@@ -3232,7 +3345,7 @@ enum GlobalErrorSource { action, persistor, actionObserver, stateObserver }
 ///
 /// Your observer error object will be given all errors thrown in your actions
 /// (including those of type `UserException`), and also the errors thrown by the
-/// [Persistor] (and the cloud-sync) when persisting the state. Then:
+/// [Persistor] when persisting the state. Then:
 /// * If it returns the same [error] unaltered, this original error will be used.
 /// * If it returns something else, that it will be used instead of [error].
 /// * If it returns `null`, [error] will be disabled (swallowed).
@@ -3246,8 +3359,8 @@ enum GlobalErrorSource { action, persistor, actionObserver, stateObserver }
 ///
 /// # Errors not thrown by actions
 ///
-/// Errors thrown by [Persistor.persistDifference] (for both the `persistor` and the
-/// `cloudSync` of the store) are also given to this observer, AFTER the persistor's
+/// Errors thrown by [Persistor.persistDifference] are also given to this observer,
+/// AFTER the persistor's
 /// [Persistor.wrapError]. In this case, the [action] will be `null`, and [originalError]
 /// will be the error before [Persistor.wrapError]. Then:
 /// * If it returns a [UserException], it will be added to the store's error queue,
@@ -3311,7 +3424,7 @@ abstract class GlobalErrorObserver<St> {
   /// [ActionObserver] or [StateObserver] failed. Check [errorSource] to distinguish
   /// these cases: a diagnostic error does not mean this action failed.
   ///
-  /// This is `null` for errors from the [Persistor] or cloud sync. An observer's
+  /// This is `null` for errors from the [Persistor]. An observer's
   /// diagnostic keeps the action being observed, even when that action succeeded.
   /// Always check for `null` and [errorSource] before using it:
   ///
@@ -3324,7 +3437,7 @@ abstract class GlobalErrorObserver<St> {
   /// ```
   late final ReduxAction<St>? action;
 
-  /// The component which produced this error. Persistence includes cloud sync.
+  /// The component which produced this error.
   late final GlobalErrorSource errorSource;
 
   /// The failing ActionObserver or StateObserver, or null for other error sources.

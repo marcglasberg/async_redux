@@ -3,9 +3,7 @@
 // Uses code from package equatable by Felix Angelov.
 // For more info: https://asyncredux.com AND https://pub.dev/packages/async_redux
 
-import 'dart:async';
-
-import 'package:async_redux/async_redux.dart';
+part of async_redux_store;
 
 /// Creates a Redux store that lets you mock actions/reducers.
 ///
@@ -23,7 +21,6 @@ class MockStore<St> extends Store<St> {
     List<ActionObserver<St>>? actionObservers,
     List<StateObserver<St>>? stateObservers,
     Persistor<St>? persistor,
-    Persistor<St>? cloudSync,
     WrapReduce<St>? wrapReduce,
     GlobalErrorObserver<St> Function(Store<St>)? globalErrorObserver,
     int? maxErrorsQueued,
@@ -37,7 +34,6 @@ class MockStore<St> extends Store<St> {
           actionObservers: actionObservers,
           stateObservers: stateObservers,
           persistor: persistor,
-          cloudSync: cloudSync,
           wrapReduce: wrapReduce,
           globalErrorObserver: globalErrorObserver,
           maxErrorsQueued: maxErrorsQueued,
@@ -92,6 +88,7 @@ class MockStore<St> extends Store<St> {
     ReduxAction<St> action, {
     bool notify = true,
   }) {
+    _checkCanDispatch();
     ReduxAction<St>? _action = _getMockedAction(action);
 
     if (_action != null) super.dispatch(_action, notify: notify);
@@ -122,6 +119,7 @@ class MockStore<St> extends Store<St> {
   /// - [dispatchSync] which dispatches sync actions, and throws if the action is async.
   @override
   Future<ActionStatus> dispatchAndWait(ReduxAction<St> action, {bool notify = true}) {
+    _checkCanDispatch();
     ReduxAction<St>? _action = _getMockedAction(action);
 
     return (_action == null) //
@@ -139,6 +137,7 @@ class MockStore<St> extends Store<St> {
   /// - [dispatchAndWait] which dispatches both sync and async actions, and returns a Future.
   @override
   ActionStatus dispatchSync(ReduxAction<St> action, {bool notify = true}) {
+    _checkCanDispatch();
     ReduxAction<St>? _action = _getMockedAction(action);
 
     return (_action == null) //

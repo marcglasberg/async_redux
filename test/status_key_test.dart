@@ -256,7 +256,7 @@ void main() {
       .when('We call `clearAllExceptions()` [How].')
       .then('Nothing is failed anymore.')
       .example(val('How', 'directly'))
-      .example(val('How', 'through internalMixinProps.clear()'))
+      .example(val('How', 'through reset()'))
       .example(val('How', 'through shutdown()'))
       .run((ctx) async {
     final how = ctx.example.val('How') as String;
@@ -269,8 +269,8 @@ void main() {
 
     if (how == 'directly')
       store.clearAllExceptions();
-    else if (how == 'through internalMixinProps.clear()')
-      store.internalMixinProps.clear();
+    else if (how == 'through reset()')
+      await store.reset(UpdateStateAction(store.state), initialState: store.state);
     else
       store.shutdown();
 

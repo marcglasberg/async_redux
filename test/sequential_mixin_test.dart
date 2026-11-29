@@ -34,7 +34,6 @@ void main() {
 
     expect(log, ['A start', 'A end', 'B start', 'B end']);
     expect(store.state.count, 2);
-    expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
   });
 
   // ==========================================================================
@@ -96,7 +95,6 @@ void main() {
 
     expect(log, expected);
     expect(store.state.count, 10);
-    expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
   });
 
   // ==========================================================================
@@ -119,7 +117,6 @@ void main() {
     await Future.wait([f1, f2, f3]);
 
     expect(log, ['A1 start', 'B1 start', 'B1 end', 'A1 end', 'A2 start', 'A2 end']);
-    expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
   });
 
   // ==========================================================================
@@ -143,7 +140,6 @@ void main() {
     expect(statuses[1].isCompletedOk, isTrue);
     expect(log, ['F start', 'A start', 'A end']);
     expect(store.state.count, 1);
-    expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
   });
 
   // ==========================================================================
@@ -167,7 +163,6 @@ void main() {
     expect(statuses[0].originalError, isA<AbortDispatchException>());
     expect(statuses[1].isCompletedOk, isTrue);
     expect(log, ['X before', 'A start', 'A end']);
-    expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
   });
 
   // ==========================================================================
@@ -184,7 +179,6 @@ void main() {
 
     var status = await store.dispatchAndWait(AbortDispatchAction());
     expect(status.isDispatchAborted, isTrue);
-    expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
 
     await store.dispatchAndWait(SlowAction('A', millis: 1));
     expect(log, ['A start', 'A end']);
@@ -218,7 +212,6 @@ void main() {
       'B start',
       'B end',
     ]);
-    expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
   });
 
   // ==========================================================================
@@ -269,7 +262,6 @@ void main() {
     await store.waitAllActions(null, completeImmediately: true);
 
     expect(log, ['parent start', 'parent end', 'child start', 'child end']);
-    expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
   });
 
   // ==========================================================================
@@ -294,35 +286,35 @@ void main() {
   });
 
   // ==========================================================================
-  // Case 12: Clearing the internal props resets the queue
+  // Case 12: Resetting the store clears the queue
   // ==========================================================================
 
   Bdd(feature)
-      .scenario('Clearing the internal mixin props starts a new queue.')
+      .scenario('Resetting the store starts a new queue.')
       .given('A slow action holding the queue.')
-      .when('store.internalMixinProps.clear() is called, and another action is dispatched.')
+      .when('store.reset(...) is called, and another action is dispatched.')
       .then('The new action does not wait for the slow one.')
-      .and('The slow action still finishes normally.')
+      .and('The old action result is ignored.')
       .run((_) async {
     var store = Store<State>(initialState: State(0));
 
     var f1 = store.dispatchAndWait(SlowAction('A', millis: 40));
-    store.internalMixinProps.clear();
+    await Future<void>.delayed(Duration.zero);
+    await store.reset(UpdateStateAction(State(0)), initialState: State(0));
     var f2 = store.dispatchAndWait(SlowAction('B', millis: 1));
 
     await Future.wait([f1, f2]);
 
     expect(log, ['A start', 'B start', 'B end', 'A end']);
-    expect(store.state.count, 2);
-    expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
+    expect(store.state.count, 1);
   });
 
   Bdd(feature)
-      .scenario('Clearing the internal mixin props discards the actions waiting in the queue.')
+      .scenario('Resetting the store discards the actions waiting in the queue.')
       .given('A slow action holding the queue, and two actions waiting behind it.')
-      .when('store.internalMixinProps.clear() is called, and another action is dispatched.')
+      .when('store.reset(...) is called, and another action is dispatched.')
       .then('The two waiting actions are aborted without running.')
-      .and('The slow action still finishes normally.')
+      .and('The old action result is ignored.')
       .and('The new action does not wait for the slow one.')
       .run((_) async {
     var store = Store<State>(initialState: State(0));
@@ -336,21 +328,21 @@ void main() {
     var f3 = store.dispatchAndWait(waitingC);
     expect(waitingB.isWaitingInSequentialQueue, isTrue);
 
-    store.internalMixinProps.clear();
+    await Future<void>.delayed(Duration.zero);
+    await store.reset(UpdateStateAction(State(0)), initialState: State(0));
     var f4 = store.dispatchAndWait(SlowAction('D', millis: 1));
 
     var statuses = await Future.wait([f1, f2, f3, f4]);
 
-    expect(statuses[0].isCompletedOk, isTrue);
-    expect(statuses[1].originalError, isA<AbortDispatchException>());
-    expect(statuses[2].originalError, isA<AbortDispatchException>());
+    expect(statuses[0].isDispatchAborted, isTrue);
+    expect(statuses[1].isDispatchAborted, isTrue);
+    expect(statuses[2].isDispatchAborted, isTrue);
     expect(statuses[3].isCompletedOk, isTrue);
     expect(waitingB.wasDiscardedFromSequentialQueue, isTrue);
     expect(waitingC.wasDiscardedFromSequentialQueue, isTrue);
     expect(running.wasDiscardedFromSequentialQueue, isFalse);
     expect(log, ['A start', 'D start', 'D end', 'A end']);
-    expect(store.state.count, 2);
-    expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
+    expect(store.state.count, 1);
   });
 
   // ==========================================================================
@@ -395,7 +387,6 @@ void main() {
     await Future.wait([f1, f2, f3]);
 
     expect(log, ['A start', 'A end', 'I check', 'I reduce', 'B start', 'B end']);
-    expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
 
     log = [];
     store.options.hasConnection = () async => false;
@@ -405,7 +396,6 @@ void main() {
 
     expect(status.originalError, isA<UserException>());
     expect(log, ['I check', 'C start', 'C end']);
-    expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
   });
 
   // ==========================================================================
@@ -428,7 +418,6 @@ void main() {
     await Future.wait([f1, f2, f3]);
 
     expect(log, ['A start', 'A end', 'I check', 'I reduce', 'B start', 'B end']);
-    expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
 
     log = [];
     store.options.hasConnection = () async => false;
@@ -438,7 +427,6 @@ void main() {
 
     expect(status.originalError, isA<UserException>());
     expect(log, ['I check', 'C start', 'C end']);
-    expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
   });
 
   // ==========================================================================
@@ -463,7 +451,6 @@ void main() {
     expect(statuses[1].originalError, isA<AbortDispatchException>());
     expect(statuses[2].isCompletedOk, isTrue);
     expect(log, ['X check', 'Y check', 'A start', 'A end']);
-    expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
   });
 
   // ==========================================================================
@@ -488,8 +475,6 @@ void main() {
 
     expect(log, ['A start', 'A end', 'NR1 reduce', 'NR2 reduce', 'B start', 'B end']);
     expect(store.state.count, 4);
-    expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
-    expect(store.internalMixinProps.nonReentrantKeySet, isEmpty);
   });
 
   // ==========================================================================
@@ -516,7 +501,6 @@ void main() {
 
     expect(log, ['A start', 'A end', 'T1 reduce', 'T2 reduce', 'B start', 'B end']);
     expect(store.state.count, 4);
-    expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
   });
 
   // ==========================================================================
@@ -556,7 +540,6 @@ void main() {
     expect(failing.wasDiscardedFromSequentialQueue, isFalse);
     expect(log, ['F start', 'C start', 'C end']);
     expect(store.state.count, 1);
-    expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
   });
 
   // ==========================================================================
@@ -578,7 +561,6 @@ void main() {
     expect(statuses[0].originalError, isA<AbortDispatchException>());
     expect(statuses[1].isCompletedOk, isTrue);
     expect(log, ['X before', 'A start', 'A end']);
-    expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
   });
 
   // ==========================================================================
@@ -604,7 +586,6 @@ void main() {
     expect(statuses[2].isCompletedOk, isTrue);
     expect(statuses[3].isCompletedOk, isTrue);
     expect(log, ['F start', 'B1 start', 'B1 end', 'B2 start', 'B2 end']);
-    expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
   });
 
   // ==========================================================================
@@ -633,7 +614,6 @@ void main() {
 
     expect(log, ['F start', 'new1 start', 'new1 end', 'new2 start', 'new2 end']);
     expect(store.state.count, 2);
-    expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
   });
 
   // ==========================================================================

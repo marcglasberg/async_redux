@@ -29,7 +29,6 @@ void main() {
           expect(action.afterCalls, 1);
           expect(action.status.isCompletedOk, isTrue);
           expect(store.state, 1);
-          expect(store.internalMixinProps.nonReentrantKeySet, isEmpty);
           store.teardown();
           async.flushMicrotasks();
         });
@@ -61,7 +60,6 @@ void main() {
           );
         }
         expect(async.nonPeriodicTimerCount, 0);
-        expect(store.internalMixinProps.nonReentrantKeySet, isEmpty);
         store.teardown();
         async.flushMicrotasks();
       });

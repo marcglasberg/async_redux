@@ -25,29 +25,6 @@ void main() {
 
   for (final destination in _Destination.values) {
     group('$destination', () {
-      test('an absent destination never falls back to the other persistor', () async {
-        final other = _ControlledPersistor(0);
-        final store = Store<int>(
-          initialState: 0,
-          persistor: destination == _Destination.cloud ? other : null,
-          cloudSync: destination == _Destination.local ? other : null,
-        );
-        addTearDown(store.teardown);
-        destination.pause(store);
-        destination.persistAndPause(store);
-        destination.resume(store);
-        await destination.save(store, 9);
-        expect(await destination.read(store), isNull);
-        await destination.delete(store);
-        expect(destination.last(store), isNull);
-        expect(other.calls, isEmpty);
-
-        store.dispatchSync(_SetState(1));
-        expect(other.calls.single.next, 1);
-        other.calls.single.complete();
-        await pumpEventQueue();
-        expect(other.stored, 1);
-      });
 
       test(
         'explicit operations work while paused without resuming automatic saves',
@@ -75,13 +52,12 @@ void main() {
         },
       );
 
-      test('read, save and delete affect only the selected destination', () async {
+      test('explicit operations affect persistence without changing state', () async {
         final local = _ControlledPersistor(10);
-        final cloud = _ControlledPersistor(20);
-        final store = Store<int>(initialState: 0, persistor: local, cloudSync: cloud);
+
+        final store = Store<int>(initialState: 0, persistor: local);
         addTearDown(store.teardown);
-        final selected = destination == _Destination.local ? local : cloud;
-        final other = destination == _Destination.local ? cloud : local;
+        final selected = local;
         final changes = <int>[];
         final subscription = store.onChange.listen(changes.add);
         addTearDown(subscription.cancel);
@@ -89,7 +65,7 @@ void main() {
 
         final reading = destination.read(store);
         selected.calls.single.complete();
-        expect(await reading, destination == _Destination.local ? 10 : 20);
+        expect(await reading, 10);
         expect(destination.last(store), selected.stored);
 
         final saving = destination.save(store, 30);
@@ -106,7 +82,6 @@ void main() {
         await deleting;
         expect(destination.last(store), isNull);
         expect(selected.stored, isNull);
-        expect(other.calls, isEmpty);
         expect(store.state, 0);
         expect(store.stateTimestamp, timestamp);
         expect(changes, isEmpty);
@@ -297,23 +272,6 @@ void main() {
     });
   }
 
-  test('a busy local persistor does not block explicit cloud operations', () async {
-    final local = _ControlledPersistor(0);
-    final cloud = _ControlledPersistor(0);
-    final store = Store<int>(initialState: 0, persistor: local, cloudSync: cloud);
-    addTearDown(store.teardown);
-    final localSave = store.saveInitialStateInPersistence(1);
-    final cloudSave = store.saveInitialStateInCloud(2);
-    expect(local.active, 1);
-    expect(cloud.active, 1);
-    cloud.calls.single.complete();
-    await cloudSave;
-    expect(cloud.stored, 2);
-    expect(local.stored, 0);
-    local.calls.single.complete();
-    await localSave;
-    expect(local.stored, 1);
-  });
 
   test(
     'teardown drains queued events before done and preserves state by default',
@@ -366,37 +324,19 @@ void main() {
 }
 
 enum _Destination {
-  local,
-  cloud;
+  local;
 
-  Store<int> store(Persistor<int> persistor) => Store<int>(
-    initialState: 0,
-    persistor: this == local ? persistor : null,
-    cloudSync: this == cloud ? persistor : null,
-  );
+  Store<int> store(Persistor<int> persistor) =>
+      Store<int>(initialState: 0, persistor: persistor);
 
-  void pause(Store<int> store) =>
-      this == local ? store.pausePersistor() : store.pauseCloudSync();
-
-  void resume(Store<int> store) =>
-      this == local ? store.resumePersistor() : store.resumeCloudSync();
-
-  void persistAndPause(Store<int> store) =>
-      this == local ? store.persistAndPausePersistor() : store.persistAndPauseCloudSync();
-
-  Future<void> save(Store<int> store, int state) => this == local
-      ? store.saveInitialStateInPersistence(state)
-      : store.saveInitialStateInCloud(state);
-
-  Future<int?> read(Store<int> store) =>
-      this == local ? store.readStateFromPersistence() : store.readStateFromCloudSync();
-
-  Future<void> delete(Store<int> store) =>
-      this == local ? store.deleteStateFromPersistence() : store.deleteStateFromCloud();
-
-  int? last(Store<int> store) => this == local
-      ? store.getLastPersistedStateFromPersistor()
-      : store.getLastPersistedStateFromCloudSync();
+  void pause(Store<int> store) => store.pausePersistor();
+  void resume(Store<int> store) => store.resumePersistor();
+  void persistAndPause(Store<int> store) => store.persistAndPausePersistor();
+  Future<void> save(Store<int> store, int state) =>
+      store.saveInitialStateInPersistence(state);
+  Future<int?> read(Store<int> store) => store.readStateFromPersistence();
+  Future<void> delete(Store<int> store) => store.deleteStateFromPersistence();
+  int? last(Store<int> store) => store.getLastPersistedStateFromPersistor();
 
   Future<Object?> operation(Store<int> store, String operation) async {
     switch (operation) {

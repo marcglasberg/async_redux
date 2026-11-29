@@ -5,6 +5,42 @@ showcasing the fundamentals and best practices._
 
 ## 31.0.0-dev.1
 
+* `ReduxAction.disposeProp()` and `disposeProps()` now return `Future<void>`.
+  Await them to finish subscription cancellation and resource closing. Props are
+  removed immediately; all selected cleanups are attempted, and cleanup errors
+  are reported through the returned Future. Stored Futures are ignored, not awaited.
+
+* **Breaking:** Removed `ReduxAction.ifWrapReduceOverridden`,
+  `ifWrapReduceOverridden_Sync`, and `ifWrapReduceOverridden_Async` from the public API.
+
+* **Breaking — removed CloudSync:** Removed `CloudSync`, the `cloudSync` constructor
+  parameter in `Store` and `MockStore`, and all cloud persistence methods. The store
+  now manages only its local `Persistor`; application actions/services own remote I/O.
+* Added `await store.reset(..., initialState: ...)`. It changes the storeId,
+  pauses persistence, removes all props and cleans up recognized resources
+  (awaiting asynchronous cleanup), clears mixins, queued actions, failures and dialogs,
+  deletes local persistence, installs and saves the initial state, resumes persistence,
+  then dispatches the initialization action. The Future does not await that action.
+  Dispatches are rejected during the transition. A shut down store cannot reset.
+  Cleanup/persistence failures propagate, leave persistence paused and do not start
+  the initialization action; there is no rollback, and dispatches are unblocked.
+* **Reset lifecycle contract:** Actions keep their original storeId. Old results
+  are discarded, and action dispatch helpers throw `StoreResetException` synchronously
+  instead of dispatching children. This bypasses error wrappers, UI failures and
+  retries. Invalidated executions skip `after()`, but local `finally` blocks still
+  run. Their completed status is aborted and failed, with `StoreResetException`
+  in `originalError`, without claiming that `after()` ran.
+  Old `waitCondition`/`waitAllActions` waits fail with `StoreResetException`;
+  `dispatchAndWait` and `dispatchAndWaitAll` still await their actions.
+  Activity queries cover the current storeId.
+  Direct `store.dispatch` calls do not carry an originating action's storeId;
+  reset does not cancel external operations or arbitrary application code.
+* Fixed persistence recovery after `saveInitialStateInPersistence` fails.
+* **Breaking:** Removed `Store.props`, `Store.prop`, `Store.setProp`,
+  `Store.disposeProp`, `Store.disposeProps`, and `Store.internalMixinProps`.
+  Use the corresponding prop methods inside actions. They reject an old storeId
+  with `StoreResetException`; a rejected `setProp` also cleans up its supplied resource.
+
 * **Breaking — Sequential:** The default queue key is now
   `(runtimeType, sequentialKeyParams())`, computed by the new
   `computeSequentialKey()`. Different action types no longer share a queue by
@@ -143,8 +179,7 @@ showcasing the fundamentals and best practices._
 
 * **Breaking:** Error dialogs and dialog helpers now use package:material_ui and package:
   cupertino_ui. Migrate consumer Material/Cupertino imports to the standalone packages.
-* Require Dart >=3.13.0 and Flutter >=3.47.0. Update the BDD test dependency to 5.x
-  without changing Store, selector, dispatch or persistence behavior.
+* Require Dart >=3.13.0 and Flutter >=3.47.0.
 
 * Require async_redux_core >=1.5.2 so apps can resolve i18n_extension_core 5.x or 6.x
   together with i18n_extension 16.

@@ -27,7 +27,6 @@ void main() {
           expect(store.state, 1);
           expect(store.dispatchCount, 2);
           expect(store.reduceCount, 2);
-          expect(store.internalMixinProps.debounceLockMap, isEmpty);
           store.teardown();
           async.flushMicrotasks();
         });
@@ -72,7 +71,6 @@ void main() {
           async.elapse(const Duration(milliseconds: 10));
           expect(action.status.isCompletedFailed, isTrue);
           expect(action.events.last, 'after');
-          expect(store.internalMixinProps.debounceLockMap, isEmpty);
           expect(store.state, 0);
           final next = create();
           store.dispatch(next);
@@ -86,7 +84,7 @@ void main() {
     }
   }
 
-  for (final clear in ['method', 'props']) {
+  for (final clear in ['method', 'reset']) {
     test('$clear clears pending locks and skips their reducers', () {
       fakeAsync((async) {
         final store = Store<int>(initialState: 0);
@@ -95,12 +93,11 @@ void main() {
         if (clear == 'method') {
           action.removeAllLocks();
         } else {
-          store.internalMixinProps.clear();
+          store.reset(UpdateStateAction(0), initialState: 0);
         }
         async.elapse(const Duration(milliseconds: 10));
-        expect(action.status.isCompletedOk, isTrue);
+        expect(action.status.isDispatchAborted, clear == 'reset');
         expect(store.state, 0);
-        expect(store.internalMixinProps.debounceLockMap, isEmpty);
         store.teardown();
         async.flushMicrotasks();
       });
@@ -135,27 +132,6 @@ void main() {
       async.elapse(const Duration(milliseconds: 10));
       expect(action.events.where((event) => event == 'key'), hasLength(1));
       expect(store.state, 1);
-      expect(store.internalMixinProps.debounceLockMap, isEmpty);
-      store.teardown();
-      async.flushMicrotasks();
-    });
-  });
-
-  test('run counter wraps at the existing JavaScript-safe bound', () {
-    fakeAsync((async) {
-      final store = Store<int>(initialState: 0);
-      final map = store.internalMixinProps.debounceLockMap;
-      map[null] = 9000000000000000;
-      final first = _Sync();
-      final last = _Sync();
-      store.dispatch(first);
-      expect(map[null], 0);
-      store.dispatch(last);
-      expect(map[null], 1);
-      async.elapse(const Duration(milliseconds: 10));
-      expect(first.events.contains('reduce'), isFalse);
-      expect(last.events.contains('reduce'), isTrue);
-      expect(map, isEmpty);
       store.teardown();
       async.flushMicrotasks();
     });
@@ -214,7 +190,6 @@ void main() {
         expect(store.state, 1);
         expect(first.status.isCompleted, isTrue);
         expect(second.status.isDispatchAborted, second is! CheckInternet);
-        expect(store.internalMixinProps.debounceLockMap, isEmpty);
         store.teardown();
         async.flushMicrotasks();
       });

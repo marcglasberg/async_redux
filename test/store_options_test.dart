@@ -151,8 +151,7 @@ void main() {
       );
       addTearDown(store.teardown);
       final action = entry.value();
-      // ignore: invalid_use_of_protected_member
-      action.setStore(store);
+      await store.dispatchAndWait(action);
       expect(await _hasConnection(action), isFalse);
 
       store.options.hasConnection = () async => true;

@@ -13,3 +13,16 @@
 
 - You can access the local code of projects `async_redux`, `async_redux_lints`, and
   `asyncredux.com` but do not ever access code of other projects.
+
+## The docs
+
+- The root `README.md` file is an overview, not detailed docs. Avoid adding more
+  information to it. If it becomes stale because of breaking changes, fix it, but keep
+  the current level of detail. New features and complete details go into
+  the `asyncredux.com` website. Details about lint rules go
+  into `async_redux/async_redux_lints/README.md` instead.
+
+## Changelog
+
+- Describe only public API changes and behavior relevant to package users.
+- Do not include added tests, BDD scenarios, or implementation details.

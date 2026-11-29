@@ -25,10 +25,6 @@ void main() {
               expect(second.isWaitingInSequentialQueue, isTrue);
               expect(third.isWaitingInSequentialQueue, isTrue);
               expect(second.events, ['key']);
-              expect(
-                store.internalMixinProps.sequentialQueueMap[(first.runtimeType, null)],
-                hasLength(3),
-              );
               expect(store.isWaiting(first.runtimeType), isTrue);
               async.flushMicrotasks();
               final discarded = failure != 'success' && discard;
@@ -48,7 +44,6 @@ void main() {
                 failure == 'success' ? isNull : same(first.error),
               );
               expect(store.state, (failure == 'success' ? 1 : 0) + (discarded ? 0 : 2));
-              expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
               expect(store.isWaiting(first.runtimeType), isFalse);
               store.teardown();
               async.flushMicrotasks();
@@ -76,7 +71,6 @@ void main() {
       expect(first.events, ['key', 'before', 'reduce', 'after']);
       expect(second.events, ['key', 'before', 'reduce', 'after']);
       expect(store.state, 2);
-      expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
       store.teardown();
       async.flushMicrotasks();
     });
@@ -102,7 +96,6 @@ void main() {
       async.flushMicrotasks();
       expect(first.keyCalls, 1);
       expect(store.state, 3);
-      expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
       store.teardown();
       async.flushMicrotasks();
     });
@@ -127,7 +120,6 @@ void main() {
         expect(first.status.hasFinishedMethodAfter, isTrue);
         expect(first.events.where((e) => e == 'after'), hasLength(1));
         expect(reported, hasLength(failure == 'key' ? 0 : 1));
-        expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
         store.teardown();
         async.flushMicrotasks();
       });
@@ -143,21 +135,21 @@ void main() {
       final oldWaiter = _Sync();
       store.dispatch(oldOwner);
       store.dispatch(oldWaiter);
-      store.internalMixinProps.clear();
+      store.reset(UpdateStateAction(0), initialState: 0);
+      async.flushMicrotasks();
       final newOwner = _Sync()..beforeGate = newGate.future;
       final newWaiter = _Sync();
       store.dispatch(newOwner);
       store.dispatch(newWaiter);
       oldGate.complete();
       async.flushMicrotasks();
+      expect(oldWaiter.status.isDispatchAborted, isTrue);
       expect(oldWaiter.wasDiscardedFromSequentialQueue, isTrue);
       expect(newWaiter.isWaitingInSequentialQueue, isTrue);
-      expect(store.internalMixinProps.sequentialQueueMap[(_Sync, null)], hasLength(2));
       newGate.complete();
       async.flushMicrotasks();
-      expect(store.state, 3);
+      expect(store.state, 2);
       expect(newWaiter.status.isCompletedOk, isTrue);
-      expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
       store.teardown();
       async.flushMicrotasks();
     });
@@ -179,7 +171,6 @@ void main() {
         expect(action.status.isCompletedOk, isTrue);
       }
       expect(store.state, 2);
-      expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
       store.teardown();
       async.flushMicrotasks();
     });
@@ -208,6 +199,8 @@ abstract class _Hooks extends ReduxAction<int> {
   @override
   void after() {
     events.add('after');
+    // Intentionally exercises error handling after the reducer.
+    // ignore: async_redux_lints/after_throws
     if (failure == 'after') throw error;
   }
 
@@ -263,5 +256,6 @@ class _NoSuper extends _Sync {
   }
 
   @override
+  // ignore: async_redux_lints/after_throws
   void after() => events.add('custom after');
 }

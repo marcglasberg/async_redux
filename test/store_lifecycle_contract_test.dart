@@ -14,7 +14,6 @@ void main() {
           final observed = <_Observation>[];
           final actionObservations = <_ActionObservation>[];
           final local = _Persistor(events, 'local');
-          final cloud = _Persistor(events, 'cloud');
           final store = Store<int>(
             initialState: 0,
             syncStream: true,
@@ -27,7 +26,6 @@ void main() {
               _ActionObserver(events, 'action2', actionObservations),
             ],
             persistor: local,
-            cloudSync: cloud,
           );
           final subscription = store.onChange.listen((state) {
             events.add('stream:$state');
@@ -67,7 +65,7 @@ void main() {
             if (notify) 'stream:${result ?? 0}',
             'state1',
             'state2',
-            if (result == 1) ...['local:0->1', 'cloud:0->1'],
+            if (result == 1) ...['local:0->1'],
             'after',
             'action1:end',
             'action2:end',
@@ -108,9 +106,7 @@ void main() {
           expect(store.actionsInProgress(), isEmpty);
           // Persistence is started before after(), but may finish afterwards.
           await store.readStateFromPersistence();
-          await store.readStateFromCloudSync();
           expect(local.saved, result ?? 0);
-          expect(cloud.saved, result ?? 0);
           await subscription.cancel();
           await store.teardown();
         });
@@ -148,7 +144,6 @@ void main() {
             stateObservers: [_StateObserver(events, 'state', observations)],
             actionObservers: [_ActionObserver(events, 'action', actionObservations)],
             persistor: _Persistor(events, 'local'),
-            cloudSync: _Persistor(events, 'cloud'),
             globalErrorObserver: (store) {
               events.add('global:factory');
               final observer = _GlobalObserver(() {

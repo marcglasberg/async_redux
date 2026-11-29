@@ -231,7 +231,6 @@ void main() {
       store.dispatch(later);
       async.flushMicrotasks();
       expect(later.status.isCompletedOk, isTrue);
-      expect(store.internalMixinProps.nonReentrantKeySet, isEmpty);
       store.teardown();
       async.flushMicrotasks();
     });

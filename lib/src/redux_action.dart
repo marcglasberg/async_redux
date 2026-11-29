@@ -65,24 +65,29 @@ part of async_redux_store;
 /// > `wrapReduce` - Wraps the `reduce` method for pre/post-processing.
 /// > `abortDispatch` - Returns true to abort the action dispatch before it runs.
 /// > `isSync` - Returns true if the action is sync, false if async.
-/// > `ifWrapReduceOverridden_Sync` - Returns true if `wrapReduce` is overridden synchronously.
-/// > `ifWrapReduceOverridden_Async` - Returns true if `wrapReduce` is overridden asynchronously.
-/// > `ifWrapReduceOverridden` - Returns true if `wrapReduce` is overridden (sync or async).
 /// > `runtimeTypeString` - Returns the `runtimeType` without the generic part.
 ///
 abstract class ReduxAction<St> {
   late Store<St> _store;
+  int _storeId = 0;
   late St _initialState;
   ActionStatus _status = ActionStatus(context: null);
   bool _completedFuture = false;
   bool _wrapReduceInStore = false;
 
+  bool get _isCurrent => _storeId == _store._storeId;
+
   // Captured at admission; parameters may change before NonReentrant finishes.
   Object? _nonReentrantKey;
 
-  @protected
-  void setStore(Store<St> store) {
+  void _checkStoreId() {
+    if (!_isCurrent) throw const StoreResetException();
+  }
+
+  void _setStore(Store<St> store) {
+    if (_status.isDispatched) return;
     _store = store;
+    _storeId = store._storeId;
     _status = _status.copy(context: (this, store));
     _initialState = _store.state;
   }
@@ -115,7 +120,10 @@ abstract class ReduxAction<St> {
   /// See also: [setProp] and [env].
   ///
   @protected
-  V prop<V>(Object? key) => store.prop<V>(key);
+  V prop<V>(Object? key) {
+    _checkStoreId();
+    return _store._prop<V>(key);
+  }
 
   /// Sets a property in the store.
   /// This can be used to save global values, but scoped to the store.
@@ -130,7 +138,17 @@ abstract class ReduxAction<St> {
   /// See also: [prop] and [env].
   ///
   @protected
-  void setProp(Object? key, Object? value) => store.setProp(key, value);
+  void setProp(Object? key, Object? value) {
+    if (!_isCurrent) {
+      try {
+        _store._closeTimerFutureStream(value).ignore();
+      } finally {
+        // Reject the write regardless of resource cleanup failures.
+        _checkStoreId();
+      }
+    }
+    _store._setProp(key, value);
+  }
 
   /// The [disposeProps] method is used to clean up resources associated with
   /// the store's properties, by stopping, closing, ignoring and removing timers,
@@ -153,6 +171,13 @@ abstract class ReduxAction<St> {
   /// property, that property will not be removed from the props, and it will
   /// not be closed/cancelled/ignored.
   ///
+  /// Selected properties are removed immediately. Cleanup starts for all selected
+  /// resources, and the returned Future waits for subscription cancellation and
+  /// StreamConsumer closing. Timers are cancelled immediately; stored Futures are
+  /// ignored, not awaited. Sink.close() is called synchronously. All cleanups are
+  /// attempted, even if one fails; the Future reports the first error after all
+  /// cleanups finish. Custom dispose() methods are not called.
+  ///
   /// This method is particularly useful when the store is being shut down,
   /// right before or after you called the [Store.shutdown] method.
   ///
@@ -160,35 +185,40 @@ abstract class ReduxAction<St> {
   ///
   /// ```dart
   /// // Dispose of all Timers, Futures, Stream related etc.
-  /// disposeProps();
+  /// await disposeProps();
   ///
   /// // Dispose only Timers.
-  /// disposeProps(({Object? key, Object? value}) => value is Timer);
+  /// await disposeProps(({Object? key, Object? value}) => value is Timer);
   /// ```
-  ///
-  /// Note: The provided mixins, like [Polling], [Throttle], [Debounce] etc, also use
-  /// some props that you can dispose by doing `store.internalMixinProps.clear()`;
   ///
   /// See also: [disposeProp], to dispose a single property by its key.
   ///
   @protected
-  void disposeProps([bool Function({Object? key, Object? value})? predicate]) =>
-      store.disposeProps(predicate);
+  Future<void> disposeProps([bool Function({Object? key, Object? value})? predicate]) {
+    _checkStoreId();
+    return _store._disposeProps(predicate);
+  }
 
-  /// Uses [disposeProps] to dispose and a single property identified by
+  /// Uses [disposeProps] to dispose a single property identified by
   /// its key [keyToDispose], and remove it from the props.
   ///
   /// This method will close/cancel/ignore the property if it's a Timer, Future,
-  /// or Stream related object, and then remove it from the props.
+  /// or Stream related object. The property is removed immediately. Await the
+  /// returned Future to wait for subscription cancellation or StreamConsumer closing.
+  /// Cleanup failures are reported through that Future. Stored Futures are ignored,
+  /// not awaited. A missing key completes normally. See [disposeProps] for details.
   ///
   /// Example usage:
   ///
   /// ```dart
   /// // Dispose a specific timer property
-  /// store.disposeProp("myTimer");
+  /// await disposeProp("myTimer");
   /// ```
   @protected
-  void disposeProp(Object? keyToDispose) => store.disposeProp(keyToDispose);
+  Future<void> disposeProp(Object? keyToDispose) {
+    _checkStoreId();
+    return _store._disposeProp(keyToDispose);
+  }
 
   /// To wait for the next microtask: `await microtask;`
   @protected
@@ -220,7 +250,12 @@ abstract class ReduxAction<St> {
   /// - [dispatchState] which dispatches a sync action that applies a given reducer to the current state.
   ///
   @protected
-  Dispatch<St> get dispatch => _store.dispatch;
+  Dispatch<St> get dispatch => _dispatchFromAction;
+
+  void _dispatchFromAction(ReduxAction<St> action, {bool notify = true}) {
+    _checkStoreId();
+    return _store.dispatch(action, notify: notify);
+  }
 
   /// Dispatches the action, applying its reducer, and possibly changing the store state.
   /// However, if the action is ASYNC, it will throw a [StoreException].
@@ -243,7 +278,12 @@ abstract class ReduxAction<St> {
   /// - [dispatchState] which dispatches a sync action that applies a given reducer to the current state.
   ///
   @protected
-  DispatchSync<St> get dispatchSync => _store.dispatchSync;
+  DispatchSync<St> get dispatchSync => _dispatchSyncFromAction;
+
+  ActionStatus _dispatchSyncFromAction(ReduxAction<St> action, {bool notify = true}) {
+    _checkStoreId();
+    return _store.dispatchSync(action, notify: notify);
+  }
 
   /// This is a shortcut, equivalent to:
   ///
@@ -302,7 +342,15 @@ abstract class ReduxAction<St> {
   /// - [dispatchState] which dispatches a sync action that applies a given reducer to the current state.
   ///
   @protected
-  DispatchAndWait<St> get dispatchAndWait => _store.dispatchAndWait;
+  DispatchAndWait<St> get dispatchAndWait => _dispatchAndWaitFromAction;
+
+  Future<ActionStatus> _dispatchAndWaitFromAction(
+    ReduxAction<St> action, {
+    bool notify = true,
+  }) {
+    _checkStoreId();
+    return _store.dispatchAndWait(action, notify: notify);
+  }
 
   /// Dispatches all given [actions] in parallel, applying their reducers, and possibly changing
   /// the store state. The actions may be sync or async. It returns a [Future] that resolves when
@@ -312,7 +360,7 @@ abstract class ReduxAction<St> {
   /// var actions = await store.dispatchAndWaitAll([BuyAction('IBM'), SellAction('TSLA')]);
   /// ```
   ///
-  /// Note this is exactly the same as doing:
+  /// This has the same usual waiting behavior as:
   ///
   /// ```dart
   /// var action1 = BuyAction('IBM');
@@ -339,7 +387,15 @@ abstract class ReduxAction<St> {
   ///
   @protected
   Future<List<ReduxAction<St>>> Function(List<ReduxAction<St>> actions, {bool notify})
-      get dispatchAndWaitAll => _store.dispatchAndWaitAll;
+  get dispatchAndWaitAll => _dispatchAndWaitAllFromAction;
+
+  Future<List<ReduxAction<St>>> _dispatchAndWaitAllFromAction(
+    List<ReduxAction<St>> actions, {
+    bool notify = true,
+  }) {
+    _checkStoreId();
+    return _store.dispatchAndWaitAll(actions, notify: notify);
+  }
 
   /// Dispatches all given [actions] in parallel, applying their reducer, and possibly changing
   /// the store state. It returns the same list of [actions], so that you can instantiate them
@@ -361,7 +417,15 @@ abstract class ReduxAction<St> {
   ///
   @protected
   List<ReduxAction<St>> Function(List<ReduxAction<St>> actions, {bool notify})
-      get dispatchAll => _store.dispatchAll;
+  get dispatchAll => _dispatchAllFromAction;
+
+  List<ReduxAction<St>> _dispatchAllFromAction(
+    List<ReduxAction<St>> actions, {
+    bool notify = true,
+  }) {
+    _checkStoreId();
+    return _store.dispatchAll(actions, notify: notify);
+  }
 
   /// This is an optional method that may be overridden to run during action
   /// dispatching, before `reduce`. If this method throws an error, the
@@ -375,8 +439,8 @@ abstract class ReduxAction<St> {
   /// dispatching, after `reduce`. If this method throws an error, the
   /// error will be swallowed (will not throw). So you should only run code that
   /// can't throw errors. It may be synchronous only.
-  /// Note this method will always be called,
-  /// even if errors were thrown by `before` or `reduce`.
+  /// Called even if `before` or `reduce` throws, except when [Store.reset]
+  /// invalidated this action.
   ///
   /// Note: For both synchronous and asynchronous actions, when after runs the store
   /// already contains the new state returned by reduce, so accessing [state] in [after]
@@ -416,9 +480,11 @@ abstract class ReduxAction<St> {
   /// IMPORTANT:
   ///
   /// * Your [wrapReduce] method MUST always return `Future<St?>`. If it
-  /// returns a `FutureOr`, it will NOT be called, and no error will be shown.
+  /// returns a `FutureOr`, it will NOT be called, and no runtime error is thrown.
   /// This is because AsyncRedux uses the return type to determine if
   /// [wrapReduce] was overridden or not.
+  /// The `async_redux_lints` rule `wrap_reduce_return_type` reports this as an
+  /// error during static analysis.
   ///
   /// * If [wrapReduce] returns `St` or `St?`, an error will be thrown.
   ///
@@ -538,9 +604,8 @@ abstract class ReduxAction<St> {
   /// `statusKey`, there is at most one record per action class. With a `statusKey`, there
   /// is one record per key that failed: for example, one per user whose `LoadUser`
   /// failed. A record is removed when an action of the same type and key is dispatched
-  /// again, by `clearExceptionFor`, or by `clearAllExceptions` (which
-  /// `store.internalMixinProps.clear()`, the usual logout call, and `store.shutdown()`
-  /// call). So, when a `statusKey` can take many values, remember that the failures that
+  /// again, by `clearExceptionFor`, or by `clearAllExceptions`.
+  /// So, when a `statusKey` can take many values, remember that the failures that
   /// are never retried stay in memory until one of those is called.
   ///
   /// The action type identifies the operation, and `statusKey` identifies its target.
@@ -639,8 +704,6 @@ abstract class ReduxAction<St> {
   /// Clears the failures of all action types, so that [isFailed] is false and
   /// [exceptionFor] is null for all of them. Same as `store.clearAllExceptions()`.
   ///
-  /// You rarely need this, since `store.internalMixinProps.clear()` and
-  /// `store.shutdown()` already call it.
   @protected
   void clearAllExceptions() => _store.clearAllExceptions();
 
@@ -659,8 +722,7 @@ abstract class ReduxAction<St> {
   Future<ReduxAction<St>?> waitCondition(
     bool Function(St) condition, {
     Duration? timeout,
-  }) =>
-      _store.waitCondition(condition, timeout: timeout);
+  }) => _store.waitCondition(condition, timeout: timeout);
 
   /// Returns a future that completes when ALL given [actions] finished dispatching.
   /// You MUST provide at least one action, or a [StoreException] will be thrown.
@@ -701,8 +763,10 @@ abstract class ReduxAction<St> {
   /// method is not a way to make actions run one at a time. For that, use the [Sequential]
   /// mixin.
   @protected
-  Future<void> waitAllActions(List<ReduxAction<St>> actions,
-      {bool completeImmediately = false}) {
+  Future<void> waitAllActions(
+    List<ReduxAction<St>> actions, {
+    bool completeImmediately = false,
+  }) {
     if (actions.isEmpty)
       throw StoreException('You have to provide a non-empty list of actions.');
 
@@ -712,9 +776,11 @@ abstract class ReduxAction<St> {
     // Nothing else to wait for.
     if (otherActions.isEmpty) return Future.value();
 
-    return _store.waitAllActions(otherActions,
-        completeImmediately: completeImmediately,
-            timeout: const Duration(milliseconds: -1));
+    return _store.waitAllActions(
+      otherActions,
+      completeImmediately: completeImmediately,
+      timeout: const Duration(milliseconds: -1),
+    );
   }
 
   /// Returns a future that completes when NO action of the given type is in progress
@@ -806,13 +872,18 @@ abstract class ReduxAction<St> {
   ///
   Future<ReduxAction<St>?> waitActionType(Type actionType) {
     if (actionType == runtimeType)
-      throw StoreException('Action $runtimeType cannot wait for its own type '
-          'with waitActionType($runtimeType), because it would wait forever for itself '
-          'to finish. To run actions of the same type one at a time, '
-          'use the Sequential mixin instead.');
+      throw StoreException(
+        'Action $runtimeType cannot wait for its own type '
+        'with waitActionType($runtimeType), because it would wait forever for itself '
+        'to finish. To run actions of the same type one at a time, '
+        'use the Sequential mixin instead.',
+      );
 
-    return _store.waitActionType(actionType, completeImmediately: true,
-        timeout: const Duration(milliseconds: -1));
+    return _store.waitActionType(
+      actionType,
+      completeImmediately: true,
+      timeout: const Duration(milliseconds: -1),
+    );
   }
 
   /// Returns a future that completes when NO action of the given types is in progress
@@ -903,8 +974,11 @@ abstract class ReduxAction<St> {
     // Nothing else to wait for.
     if (otherTypes.isEmpty) return Future.value();
 
-    return _store.waitAllActionTypes(otherTypes, completeImmediately: true,
-        timeout: const Duration(milliseconds: -1));
+    return _store.waitAllActionTypes(
+      otherTypes,
+      completeImmediately: true,
+      timeout: const Duration(milliseconds: -1),
+    );
   }
 
   /// An async reducer (one that returns Future<AppState?>) must never complete without at least
@@ -936,27 +1010,27 @@ abstract class ReduxAction<St> {
     });
   }
 
-  @protected
-  bool ifWrapReduceOverridden_Sync() => wrapReduce is St? Function(Reducer<St>);
+  bool _ifWrapReduceOverridden_Sync() => wrapReduce is St? Function(Reducer<St>);
 
-  @protected
-  bool ifWrapReduceOverridden_Async() => wrapReduce is Future<St?> Function(Reducer<St>);
+  bool _ifWrapReduceOverridden_Async() => wrapReduce is Future<St?> Function(Reducer<St>);
 
-  @protected
-  bool ifWrapReduceOverridden() =>
-      ifWrapReduceOverridden_Async() || ifWrapReduceOverridden_Sync();
+  bool _ifWrapReduceOverridden() =>
+      _ifWrapReduceOverridden_Async() || _ifWrapReduceOverridden_Sync();
 
   /// Returns true if the action is SYNC, and false if the action is ASYNC.
   /// The action is considered SYNC if the `before` method, the `reduce` method,
   /// and the `wrapReduce` methods are all synchronous, and no async mixin is active.
   bool isSync() {
-    if (this is CheckInternet || this is AbortWhenNoInternet ||
-        this is Debounce || this is Retry || this is Sequential ||
-        this is UnlimitedRetryCheckInternet || this is Polling) {
+    if (this is CheckInternet ||
+        this is AbortWhenNoInternet ||
+        this is Debounce ||
+        this is Retry ||
+        this is Sequential ||
+        this is UnlimitedRetryCheckInternet ||
+        this is Polling) {
       return false;
     }
 
-    //
     /// Must check that it's NOT `Future<void> Function()`, as `void Function()` doesn't work.
     bool beforeMethodIsSync = before is! Future<void> Function();
     if (!beforeMethodIsSync) return false;
@@ -967,7 +1041,7 @@ abstract class ReduxAction<St> {
     // `wrapReduce` is sync if it's not overridden.
     // `wrapReduce` is sync if it's overridden and SYNC.
     // `wrapReduce` is NOT sync if it's overridden and ASYNC.
-    return (!ifWrapReduceOverridden_Async());
+    return (!_ifWrapReduceOverridden_Async());
   }
 
   /// Returns the runtimeType, without the generic part.
@@ -981,8 +1055,23 @@ abstract class ReduxAction<St> {
   String toString() => 'Action ${runtimeTypeString()}';
 }
 
+/// Interrupts work belonging to a storeId invalidated by [Store.reset].
+/// Action dispatch helpers throw synchronously, before dispatching the child.
+/// The store handles this as an abort, bypassing error wrappers, dialogs and
+/// retries. An invalidated action's `after()` is skipped; local `finally` blocks
+/// still run. This does not cancel external operations or arbitrary Dart code.
+/// A callback running outside an action lifecycle must handle its own errors.
+class StoreResetException implements Exception {
+  const StoreResetException();
+
+  @override
+  String toString() =>
+      'StoreResetException: The store was reset. '
+      'This action belongs to a previous storeId.';
+}
+
 /// If an action throws an [AbortDispatchException] the action will abort immediately
-/// (But note the `after` method will still be called no mather what).
+/// The `after` method normally still runs; see [ReduxAction.after].
 /// The action status will be `isDispatchAborted: true`.
 ///
 /// You can use it in the `before` method to abort the action before the `reduce` method

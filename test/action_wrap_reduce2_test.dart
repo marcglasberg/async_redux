@@ -1,133 +1,99 @@
-import 'dart:async' show FutureOr;
-
 import 'package:async_redux/async_redux.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('Knowing if wrapReduce is overridden, sync, or async', () async {
-    //
-    var xN = ActionNullableX();
-    var yN = ActionNullableY();
-    var x = ActionX();
-    var y = ActionY();
-    var z = ActionZ();
+  test('an inherited wrapReduce leaves the action synchronous', () {
+    final store = Store<int>(initialState: 5);
+    addTearDown(store.teardown);
+    final action = _Tracked();
 
-    print(x.wrapReduce.runtimeType);
-    print(xN.wrapReduce.runtimeType);
-    print(y.wrapReduce.runtimeType);
-    print(yN.wrapReduce.runtimeType);
-    print(z.wrapReduce.runtimeType);
-
-    print('\nActionX -> true / false / true');
-    print('ifWrapReduceOverridden ${x.ifWrapReduceOverridden()}');
-    print('ifWrapReduceSync ${x.ifWrapReduceOverridden_Sync()}');
-    print('ifWrapReduceAsync ${x.ifWrapReduceOverridden_Async()}');
-    expect(x.ifWrapReduceOverridden(), true);
-    expect(x.ifWrapReduceOverridden_Sync(), false);
-    expect(x.ifWrapReduceOverridden_Async(), true);
-
-    print('\nActionNullableX -> true / false / true');
-    print('ifWrapReduceOverridden ${xN.ifWrapReduceOverridden()}');
-    print('ifWrapReduceSync ${xN.ifWrapReduceOverridden_Sync()}');
-    print('ifWrapReduceAsync ${xN.ifWrapReduceOverridden_Async()}');
-    expect(xN.ifWrapReduceOverridden(), true);
-    expect(xN.ifWrapReduceOverridden_Sync(), false);
-    expect(xN.ifWrapReduceOverridden_Async(), true);
-
-    print('\nActionY -> true / true / false');
-    print('ifWrapReduceOverridden ${y.ifWrapReduceOverridden()}');
-    print('ifWrapReduceSync ${y.ifWrapReduceOverridden_Sync()}');
-    print('ifWrapReduceAsync ${y.ifWrapReduceOverridden_Async()}');
-    expect(y.ifWrapReduceOverridden(), true);
-    expect(y.ifWrapReduceOverridden_Sync(), true);
-    expect(y.ifWrapReduceOverridden_Async(), false);
-
-    print('\nActionNullableY -> true / true / false');
-    print('ifWrapReduceOverridden ${yN.ifWrapReduceOverridden()}');
-    print('ifWrapReduceSync ${yN.ifWrapReduceOverridden_Sync()}');
-    print('ifWrapReduceAsync ${yN.ifWrapReduceOverridden_Async()}');
-    expect(yN.ifWrapReduceOverridden(), true);
-    expect(yN.ifWrapReduceOverridden_Sync(), true);
-    expect(yN.ifWrapReduceOverridden_Async(), false);
-
-    print('\nActionZ => false false false');
-    print('ifWrapReduceOverridden ${z.ifWrapReduceOverridden()}');
-    print('ifWrapReduceSync ${z.ifWrapReduceOverridden_Sync()}');
-    print('ifWrapReduceAsync ${z.ifWrapReduceOverridden_Async()}');
-    expect(z.ifWrapReduceOverridden(), false);
-    expect(z.ifWrapReduceOverridden_Sync(), false);
-    expect(z.ifWrapReduceOverridden_Async(), false);
+    expect(action.isSync(), isTrue);
+    expect(store.dispatchSync(action).isCompletedOk, isTrue);
+    expect(action.reduceCalls, 1);
+    expect(action.wrapCalls, 0);
+    expect(store.state, 6);
   });
-}
 
-abstract class BaseAction<St> {
-  // static const _wrapReduceFlag = Object();
+  for (final nullable in [false, true]) {
+    test('an async wrapReduce runs once: nullable=$nullable', () async {
+      final store = Store<int>(initialState: 5);
+      addTearDown(store.teardown);
+      final action = nullable ? _AsyncNullable() : _Async();
 
-  FutureOr<St?> reduce();
+      expect(action.isSync(), isFalse);
+      final status = await store.dispatchAndWait(action);
+      expect(status.isCompletedOk, isTrue);
+      expect(action.reduceCalls, 1);
+      expect(action.wrapCalls, 1);
+      expect(store.state, nullable ? 5 : 6);
+    });
 
-  FutureOr<St?> wrapReduce(Reducer<St> reduce) {
-    return null;
+    test('a sync wrapReduce is rejected before execution: nullable=$nullable', () {
+      final store = Store<int>(initialState: 5);
+      addTearDown(store.teardown);
+      final action = nullable ? _SyncNullable() : _Sync();
+
+      expect(action.isSync(), isTrue);
+      expect(
+        () => store.dispatchSync(action),
+        throwsA(isA<StoreException>().having(
+          (error) => error.toString(),
+          'message',
+          contains('should return `Future<St?>`'),
+        )),
+      );
+      expect(action.status.isCompletedFailed, isTrue);
+      expect(action.reduceCalls, 0);
+      expect(action.wrapCalls, 0);
+      expect(store.state, 5);
+    });
   }
-
-  bool ifWrapReduceOverridden_Sync() => wrapReduce is St? Function(Reducer<St>);
-
-  bool ifWrapReduceOverridden_Async() =>
-      wrapReduce is Future<St?> Function(Reducer<St>);
-
-  bool ifWrapReduceOverridden() =>
-      ifWrapReduceOverridden_Async() || ifWrapReduceOverridden_Sync();
 }
 
-/// SYNC: This action overrides the [wrapReduce] method.
-class ActionNullableX extends BaseAction<int> {
-  @override
-  int? reduce() => 123;
+class _Tracked extends ReduxAction<int> {
+  int reduceCalls = 0;
+  int wrapCalls = 0;
 
+  @override
+  int reduce() {
+    reduceCalls++;
+    return state + 1;
+  }
+}
+
+class _AsyncNullable extends _Tracked {
   @override
   Future<int?> wrapReduce(Reducer<int> reduce) async {
-    print('overriden');
+    wrapCalls++;
+    await reduce();
     return null;
   }
 }
 
-/// SYNC: This action overrides the [wrapReduce] method.
-class ActionX extends BaseAction<int> {
-  @override
-  int? reduce() => 123;
-
+class _Async extends _Tracked {
   @override
   Future<int> wrapReduce(Reducer<int> reduce) async {
-    print('overriden');
-    return 0;
+    wrapCalls++;
+    return (await reduce())!;
   }
 }
 
-/// This action does NOT override the [wrapReduce] method.
-class ActionNullableY extends BaseAction<int> {
+class _SyncNullable extends _Tracked {
   @override
-  int reduce() => 456;
-
-  @override
+  // Intentionally invalid: Store must reject synchronous wrappers.
+  // ignore: async_redux_lints/wrap_reduce_return_type
   int? wrapReduce(Reducer<int> reduce) {
-    print('overriden');
+    wrapCalls++;
     return null;
   }
 }
 
-/// This action does NOT override the [wrapReduce] method.
-class ActionY extends BaseAction<int> {
+class _Sync extends _Tracked {
   @override
-  int reduce() => 456;
-
-  @override
+  // Intentionally invalid: Store must reject synchronous wrappers.
+  // ignore: async_redux_lints/wrap_reduce_return_type
   int wrapReduce(Reducer<int> reduce) {
-    print('overriden');
+    wrapCalls++;
     return 0;
   }
-}
-
-/// This action does NOT override the [wrapReduce] method.
-class ActionZ extends BaseAction<int> {
-  @override
-  FutureOr<int?> reduce() => 456;
 }

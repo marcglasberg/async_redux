@@ -12,11 +12,11 @@ void main() {
           test('${create().runtimeType} $poll active=$active failure=$failure', () {
             fakeAsync((async) {
               final store = Store<int>(initialState: 0);
+              final previous = _Sync();
               if (active) {
-                store.dispatch(_Sync());
+                store.dispatch(previous);
                 async.flushMicrotasks();
               }
-              final previous = store.internalMixinProps.pollingMap['shared'];
               final action = create()
                 ..poll = poll
                 ..failure = failure;
@@ -39,17 +39,13 @@ void main() {
               final isActive = failure == 'before' || poll == Poll.once
                   ? active
                   : poll != Poll.stop;
-              final current = store.internalMixinProps.pollingMap['shared'];
-              expect(current != null, isActive);
-              if (isActive) {
-                expect(current!.timer!.isActive, isTrue);
-                final kept =
-                    failure == 'before' ||
-                    poll == Poll.once ||
-                    (poll == Poll.start && active);
-                expect(identical(current.id, previous?.id), kept);
-              }
               expect(store.state, (active ? 1 : 0) + (runs && !failed ? 1 : 0));
+              expect(async.nonPeriodicTimerCount, isActive ? 1 : 0);
+              final kept = failure == 'before' || poll == Poll.once ||
+                  (poll == Poll.start && active);
+              async.elapse(const Duration(milliseconds: 10));
+              expect(previous.created, hasLength(isActive && kept ? 1 : 0));
+              expect(action.created, hasLength(isActive && !kept ? 1 : 0));
               store.shutdown();
               store.teardown();
               async.flushMicrotasks();
@@ -62,7 +58,7 @@ void main() {
   }
 
   for (final wait in [false, true]) {
-    for (final operation in ['stop', 'restart', 'clear']) {
+    for (final operation in ['stop', 'restart', 'reset']) {
       test('$operation during a pending immediate run, wait=$wait', () {
         fakeAsync((async) {
           final store = Store<int>(initialState: 0);
@@ -72,27 +68,20 @@ void main() {
             ..gate = gate.future;
           store.dispatch(old);
           async.flushMicrotasks();
-          final oldEntry = store.internalMixinProps.pollingMap['shared']!;
-          expect(oldEntry.timer == null, wait);
+          expect(async.nonPeriodicTimerCount, wait ? 0 : 1);
           final replacement = _Sync()
             ..wait = wait
             ..poll = operation == 'restart' ? Poll.runNowAndRestart : Poll.stop;
-          if (operation == 'clear') {
-            store.internalMixinProps.clear();
+          if (operation == 'reset') {
+            store.reset(UpdateStateAction(0), initialState: 0);
           } else {
             store.dispatch(replacement);
           }
           async.flushMicrotasks();
-          final newEntry = store.internalMixinProps.pollingMap['shared'];
           gate.complete();
           async.flushMicrotasks();
-          expect(old.status.isCompletedOk, isTrue);
-          if (operation == 'restart') {
-            expect(newEntry!.id, isNot(same(oldEntry.id)));
-            expect(store.internalMixinProps.pollingMap['shared']!.id, same(newEntry.id));
-          } else {
-            expect(store.internalMixinProps.pollingMap, isEmpty);
-          }
+          expect(old.status.isDispatchAborted, operation == 'reset');
+          expect(async.nonPeriodicTimerCount, operation == 'restart' ? 1 : 0);
           async.elapse(const Duration(milliseconds: 30));
           expect(old.created, isEmpty);
           expect(replacement.created, hasLength(operation == 'restart' ? 3 : 0));
@@ -120,8 +109,7 @@ void main() {
         async.elapse(const Duration(milliseconds: 20));
         expect(errors, hasLength(wait ? 2 : 1));
         expect(action.factoryCalls, wait ? 2 : 1);
-        final entry = store.internalMixinProps.pollingMap['shared']!;
-        expect(entry.timer != null, wait);
+        expect(async.nonPeriodicTimerCount, wait ? 1 : 0);
         expect(action.status.isCompletedOk, isTrue);
         store.shutdown();
         store.teardown();
@@ -141,14 +129,12 @@ void main() {
       async.elapse(const Duration(milliseconds: 10));
       expect(action.created, hasLength(1));
       expect(action.keyCalls, 1);
-      expect(store.internalMixinProps.pollingMap.keys, ['shared']);
       async.elapse(const Duration(milliseconds: 24));
       expect(action.created, hasLength(1));
       async.elapse(const Duration(milliseconds: 1));
       expect(action.created, hasLength(2));
       store.dispatch(_Sync()..poll = Poll.stop);
       async.flushMicrotasks();
-      expect(store.internalMixinProps.pollingMap, isEmpty);
       store.shutdown();
       store.teardown();
       async.flushMicrotasks();
@@ -159,9 +145,9 @@ void main() {
     test('admission or key failure leaves an active cycle untouched: abort=$abort', () {
       fakeAsync((async) {
         final store = Store<int>(initialState: 0);
-        store.dispatch(_Sync());
+        final poller = _Sync();
+        store.dispatch(poller);
         async.flushMicrotasks();
-        final entry = store.internalMixinProps.pollingMap['shared']!;
         final action = _Sync()
           ..poll = Poll.stop
           ..abort = abort
@@ -170,8 +156,8 @@ void main() {
         async.flushMicrotasks();
         expect(action.status.isDispatchAborted, abort);
         expect(action.events, abort ? isEmpty : ['before', 'after']);
-        expect(store.internalMixinProps.pollingMap['shared']!.id, same(entry.id));
-        expect(entry.timer!.isActive, isTrue);
+        async.elapse(const Duration(milliseconds: 10));
+        expect(poller.created, hasLength(1));
         store.shutdown();
         store.teardown();
         async.flushMicrotasks();
@@ -183,7 +169,6 @@ void main() {
     final store = Store<int>(initialState: 0);
     // ignore: async_redux_lints/dispatch_sync_async_action
     expect(() => store.dispatchSync(_Sync()), throwsA(isA<StoreException>()));
-    expect(store.internalMixinProps.pollingMap, isEmpty);
     store.shutdown();
     store.teardown();
   });
@@ -219,13 +204,11 @@ void main() {
       store.dispatch(stop);
       async.flushMicrotasks();
       expect(stop.events, ['before', 'after']);
-      expect(store.internalMixinProps.pollingMap, isEmpty);
       final once = _NoSuper()..poll = Poll.once;
       store.dispatch(once);
       async.flushMicrotasks();
       expect(once.events, ['before', 'reduce', 'after']);
       expect(once.wrapperCalls, 1);
-      expect(store.internalMixinProps.pollingMap, isEmpty);
       store.shutdown();
       store.teardown();
       async.flushMicrotasks();

@@ -30,7 +30,6 @@ void main() {
 
     await store.dispatchAndWait(NonReentrantAction());
     expect(log, ['reduce', 'base after']);
-    expect(store.internalMixinProps.nonReentrantKeySet, isEmpty);
 
     var status = await store.dispatchAndWait(NonReentrantAction());
     expect(status.isDispatchAborted, isFalse);
@@ -52,7 +51,6 @@ void main() {
     var status1 = await store.dispatchAndWait(ThrottleAction(shouldFail: true));
     expect(status1.isCompletedFailed, isTrue);
     expect(log, ['reduce', 'base after']);
-    expect(store.internalMixinProps.throttleLockMap, isEmpty);
 
     var status2 = await store.dispatchAndWait(ThrottleAction(shouldFail: false));
     expect(status2.isDispatchAborted, isFalse);
@@ -76,7 +74,6 @@ void main() {
     var status1 = await store.dispatchAndWait(FreshAction(shouldFail: true));
     expect(status1.isCompletedFailed, isTrue);
     expect(log, ['reduce', 'base after']);
-    expect(store.internalMixinProps.freshKeyMap, isEmpty);
 
     var status2 = await store.dispatchAndWait(FreshAction(shouldFail: false));
     expect(status2.isDispatchAborted, isFalse);

@@ -35,7 +35,6 @@ void main() {
             expect(store.dispatchCount, 1);
             expect(store.reduceCount, 1);
             expect(store.state, success ? 1 : 0);
-            expect(store.internalMixinProps.nonReentrantKeySet, isEmpty);
             store.teardown();
             async.flushMicrotasks();
           });

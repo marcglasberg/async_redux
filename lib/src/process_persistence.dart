@@ -52,8 +52,8 @@ class ProcessPersistence<St> {
   /// If a save is running, waits for it to finish first, so that it can't overwrite the
   /// [initialState] later.
   Future<void> saveInitialState(St initialState) => _runAlone(() async {
-        lastPersistedState = initialState;
         await persistor.saveInitialState(initialState);
+        lastPersistedState = initialState;
       });
 
   /// Same as [Persistor.readState] but will remember the read state as the [lastPersistedState].

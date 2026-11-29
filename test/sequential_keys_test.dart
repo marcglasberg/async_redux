@@ -24,7 +24,6 @@ void main() {
       second.gate.complete();
       clock.flushMicrotasks();
       expect(store.state, 2);
-      expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
       store.teardown();
       clock.flushMicrotasks();
     });
@@ -41,10 +40,6 @@ void main() {
       expect(first.started, isTrue);
       expect(second.started, isTrue);
       expect(second.isWaitingInSequentialQueue, isFalse);
-      expect(
-        store.internalMixinProps.sequentialQueueMap.keys,
-        unorderedEquals([(_Task, null), (_OtherTask, null)]),
-      );
       second.gate.complete();
       clock.flushMicrotasks();
       expect(second.status.isCompletedOk, isTrue);
@@ -52,7 +47,6 @@ void main() {
       first.gate.complete();
       clock.flushMicrotasks();
       expect(store.state, 2);
-      expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
       store.teardown();
       clock.flushMicrotasks();
     });
@@ -80,7 +74,6 @@ void main() {
       }
       clock.flushMicrotasks();
       expect(store.state, 4);
-      expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
       store.teardown();
       clock.flushMicrotasks();
     });
@@ -109,7 +102,6 @@ void main() {
       second.gate.complete();
       clock.flushMicrotasks();
       expect(store.state, 2);
-      expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
       store.teardown();
       clock.flushMicrotasks();
     });
@@ -137,7 +129,6 @@ void main() {
       independent.gate.complete();
       clock.flushMicrotasks();
       expect(store.state, 1);
-      expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
       store.teardown();
       clock.flushMicrotasks();
     });
@@ -158,7 +149,6 @@ void main() {
       next.gate.complete();
       clock.flushMicrotasks();
       expect(store.state, 1);
-      expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
       store.teardown();
       clock.flushMicrotasks();
     });
@@ -177,7 +167,6 @@ void main() {
         tasks[i].gate.complete();
         clock.flushMicrotasks();
         expect(stores[i].state, 1);
-        expect(stores[i].internalMixinProps.sequentialQueueMap, isEmpty);
         stores[i].teardown();
         clock.flushMicrotasks();
       }
@@ -192,7 +181,6 @@ void main() {
       clock.flushMicrotasks();
       expect(parent.status.isCompletedOk, isTrue);
       expect(store.state, 2);
-      expect(store.internalMixinProps.sequentialQueueMap, isEmpty);
       store.teardown();
       clock.flushMicrotasks();
     });

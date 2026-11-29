@@ -776,13 +776,13 @@ void main() {
   });
 
   // ==========================================================================
-  // Case 24: Clearing internal mixin props cancels all polling timers
+  // Case 24: Resetting the store cancels all polling timers
   // ==========================================================================
 
   Bdd(feature)
-      .scenario('Clearing internal mixin props cancels all polling timers')
+      .scenario('Resetting the store cancels all polling timers')
       .given('Multiple pollers are active')
-      .when('The store internal mixin props are cleared')
+      .when('The store is reset')
       .then('All polling timers should be cancelled')
       .run((_) async {
     fakeAsync((fake) {
@@ -794,8 +794,8 @@ void main() {
       fake.elapse(Duration.zero);
       expect(store.state.count, 2);
 
-      // Clear all mixin props
-      store.internalMixinProps.clear();
+      // Reset the store, cancelling all polling timers
+      store.reset(UpdateStateAction(store.state), initialState: store.state);
 
       // No more ticks from either
       fake.elapse(const Duration(milliseconds: 500));
@@ -1643,7 +1643,9 @@ void main() {
       // Only once the throttle period is over does the stop go through.
       // Note `Throttle` reads the real wall clock, which `fakeAsync` can't
       // advance, so here we clear the lock to simulate the period expiring.
-      store.internalMixinProps.throttleLockMap.clear();
+      final unlock = ThrottledPollAction(poll: Poll.stop);
+      store.dispatch(unlock);
+      unlock.removeAllLocks();
 
       store.dispatch(ThrottledPollAction(poll: Poll.stop));
       fake.elapse(Duration.zero);
@@ -1851,10 +1853,8 @@ void main() {
       store.dispatch(SimplePollAction(poll: Poll.start));
       fake.elapse(const Duration(milliseconds: 250));
       expect(store.state.count, 3);
-      expect(store.internalMixinProps.pollingMap, isNotEmpty);
 
       store.shutdown();
-      expect(store.internalMixinProps.pollingMap, isEmpty);
 
       fake.elapse(const Duration(seconds: 5));
       expect(store.state.count, 3);
@@ -1884,7 +1884,6 @@ void main() {
 
       // The in-flight run ends at 250ms, but it must not reschedule.
       fake.elapse(const Duration(seconds: 5));
-      expect(store.internalMixinProps.pollingMap, isEmpty);
       expect(SlowPollAction.maxConcurrentRuns, 1);
       expect(SlowPollAction.concurrentRuns, 0);
     });

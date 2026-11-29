@@ -1192,83 +1192,8 @@ void main() {
   });
 
   // ==========================================================================
-  // Cloud sync, and the persistor decorator.
+  // The persistor decorator.
   // ==========================================================================
-
-  Bdd(feature)
-      .scenario('The cloud sync works like the persistor, independently from it.')
-      .given('A store with a persistor and a cloud sync, both with no throttle.')
-      .when('Only the persistor is paused, and the state changes.')
-      .and('Then only the cloud sync is paused, and the state changes again.')
-      .then('Each one saves the state only while it is not paused.')
-      .and('Each one, when resumed, saves the newest state.')
-      .run((_) async {
-    var (s0, s1, s2) = (S(0), S(1), S(2));
-    var p = ControlledPersistor(stored: s0, autoFinish: true);
-    var cloud = ControlledPersistor(stored: s0, autoFinish: true);
-    var store = Store<S>(initialState: s0, persistor: p, cloudSync: cloud);
-
-    store.pausePersistor();
-    store.dispatch(SetState(s1));
-    await pumpEventQueue();
-    expect(p.saves, isEmpty);
-    expect(cloud.saves.length, 1);
-    expect(cloud.stored, same(s1));
-    expect(store.getLastPersistedStateFromCloudSync(), same(s1));
-    expect(store.getLastPersistedStateFromPersistor(), same(s0));
-
-    store.pauseCloudSync();
-    store.resumePersistor();
-    await pumpEventQueue();
-    expect(p.saves.length, 1);
-    expect(p.saves[0].lastPersistedState, same(s0));
-    expect(p.saves[0].newState, same(s1));
-
-    store.dispatch(SetState(s2));
-    await pumpEventQueue();
-    expect(p.saves.length, 2);
-    expect(p.saves[1].lastPersistedState, same(s1));
-    expect(p.saves[1].newState, same(s2));
-    expect(cloud.saves.length, 1);
-
-    store.resumeCloudSync();
-    await pumpEventQueue();
-    expect(cloud.saves.length, 2);
-    expect(cloud.saves[1].lastPersistedState, same(s1));
-    expect(cloud.saves[1].newState, same(s2));
-  });
-
-  Bdd(feature)
-      .scenario('The cloud sync has its own read, delete, save, and persist-and-pause.')
-      .given('A store with a persistor and a cloud sync.')
-      .when('The cloud state is read, saved, deleted, and persisted-and-paused.')
-      .then('Only the cloud sync is affected.')
-      .run((_) async {
-    var (s0, s1, s5, s6) = (S(0), S(1), S(5), S(6));
-    var p = ControlledPersistor(stored: s0, throttle: throttle, autoFinish: true);
-    var cloud = ControlledPersistor(stored: s0, throttle: throttle, autoFinish: true);
-    var store = Store<S>(initialState: s0, persistor: p, cloudSync: cloud);
-
-    cloud.stored = s5;
-    expect(await store.readStateFromCloudSync(), same(s5));
-    expect(store.getLastPersistedStateFromCloudSync(), same(s5));
-    expect(store.getLastPersistedStateFromPersistor(), same(s0));
-
-    await store.saveInitialStateInCloud(s6);
-    expect(cloud.stored, same(s6));
-    expect(store.getLastPersistedStateFromCloudSync(), same(s6));
-
-    await store.deleteStateFromCloud();
-    expect(cloud.stored, isNull);
-    expect(store.getLastPersistedStateFromCloudSync(), isNull);
-    expect(p.stored, same(s0));
-
-    store.dispatch(SetState(s1));
-    store.persistAndPauseCloudSync();
-    await pumpEventQueue();
-    expect(cloud.saves.last.newState, same(s1));
-    expect(p.saves, isEmpty);
-  });
 
   Bdd(feature)
       .scenario('The PersistorPrinterDecorator delegates to its persistor.')
