@@ -207,7 +207,7 @@ void main() {
       store.dispatch(action);
       void duplicate() {
         final next = _Sync();
-        expect((store.dispatch(next) as ActionStatus).isDispatchAborted, isTrue);
+        expect((_dispatchAndReadStatus(store, next)).isDispatchAborted, isTrue);
         expect(next.beforeCalls, 0);
         expect(next.checks, 0);
         expect(next.afterCalls, 0);
@@ -299,7 +299,7 @@ void main() {
         ..failures = 2;
       store.dispatch(action);
       final duplicate = _NoSuper();
-      expect((store.dispatch(duplicate) as ActionStatus).isDispatchAborted, isTrue);
+      expect((_dispatchAndReadStatus(store, duplicate)).isDispatchAborted, isTrue);
       async.elapse(const Duration(seconds: 1));
       expect(action.runs, 3);
       expect(action.wrapperCalls, 3);
@@ -442,4 +442,10 @@ class _NoSuper extends _Sync {
     wrapperCalls++;
     return reduce();
   }
+}
+
+// Observe early aborts immediately without relying on a dispatch return value.
+ActionStatus _dispatchAndReadStatus(Store<int> store, ReduxAction<int> action) {
+  store.dispatch(action);
+  return action.status;
 }

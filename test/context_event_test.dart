@@ -7,11 +7,11 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   group('AsyncRedux context.event() functionality', () {
-    testWidgets('Basic event consumption - value-less event (Event)',
+    testWidgets('Basic event consumption - value-less event (Evt)',
         (WidgetTester tester) async {
       final initialState = AppState(
-        clearTextEvt: Event.spent(),
-        changeTextEvt: Event<String>.spent(),
+        clearTextEvt: Evt.spent(),
+        changeTextEvt: Evt<String>.spent(),
         counter: 0,
       );
 
@@ -49,7 +49,7 @@ void main() {
       expect(lastEventValue, true);
       expect(find.text('Clear: true'), findsOneWidget);
 
-      // Event is now spent - dispatching unrelated action should NOT rebuild
+      // Evt is now spent - dispatching unrelated action should NOT rebuild
       // because the selected event hasn't changed
       store.dispatch(IncrementCounterAction());
       await tester.pump();
@@ -59,11 +59,11 @@ void main() {
       expect(find.text('Clear: true'), findsOneWidget); // Still shows last rendered value
     });
 
-    testWidgets('Typed event consumption - Event<String>',
+    testWidgets('Typed event consumption - Evt<String>',
         (WidgetTester tester) async {
       final initialState = AppState(
-        clearTextEvt: Event.spent(),
-        changeTextEvt: Event<String>.spent(),
+        clearTextEvt: Evt.spent(),
+        changeTextEvt: Evt<String>.spent(),
         counter: 0,
       );
 
@@ -102,7 +102,7 @@ void main() {
       expect(lastEventValue, 'Hello World');
       expect(find.text('Text: Hello World'), findsOneWidget);
 
-      // Event is now spent - dispatching unrelated action should NOT rebuild
+      // Evt is now spent - dispatching unrelated action should NOT rebuild
       store.dispatch(IncrementCounterAction());
       await tester.pump();
       await tester.pump();
@@ -111,11 +111,11 @@ void main() {
       expect(find.text('Text: Hello World'), findsOneWidget); // Still shows last value
     });
 
-    testWidgets('Event consumed only once per dispatch',
+    testWidgets('Evt consumed only once per dispatch',
         (WidgetTester tester) async {
       final initialState = AppState(
-        clearTextEvt: Event.spent(),
-        changeTextEvt: Event<String>.spent(),
+        clearTextEvt: Evt.spent(),
+        changeTextEvt: Evt<String>.spent(),
         counter: 0,
       );
 
@@ -160,8 +160,8 @@ void main() {
 
     testWidgets('Multiple events in same widget', (WidgetTester tester) async {
       final initialState = AppState(
-        clearTextEvt: Event.spent(),
-        changeTextEvt: Event<String>.spent(),
+        clearTextEvt: Evt.spent(),
+        changeTextEvt: Evt<String>.spent(),
         counter: 0,
       );
 
@@ -222,11 +222,11 @@ void main() {
       expect(find.text('Change: Both Events'), findsOneWidget);
     });
 
-    testWidgets('Event triggers rebuild even with same value',
+    testWidgets('Evt triggers rebuild even with same value',
         (WidgetTester tester) async {
       final initialState = AppState(
-        clearTextEvt: Event.spent(),
-        changeTextEvt: Event<String>.spent(),
+        clearTextEvt: Evt.spent(),
+        changeTextEvt: Evt<String>.spent(),
         counter: 0,
       );
 
@@ -260,7 +260,7 @@ void main() {
       expect(values.last, 'Same');
 
       // Dispatch same value again - should still trigger rebuild
-      // because each Event instance is unique
+      // because each Evt instance is unique
       store.dispatch(ChangeTextAction('Same'));
       await tester.pump();
       await tester.pump();
@@ -275,11 +275,11 @@ void main() {
       expect(values.last, 'Same');
     });
 
-    testWidgets('Event with null value vs spent event',
+    testWidgets('Evt with null value vs spent event',
         (WidgetTester tester) async {
       final initialState = AppState(
-        clearTextEvt: Event.spent(),
-        changeTextEvt: Event<String>.spent(),
+        clearTextEvt: Evt.spent(),
+        changeTextEvt: Evt<String>.spent(),
         counter: 0,
       );
 
@@ -307,7 +307,7 @@ void main() {
       store.dispatch(ChangeTextAction(null));
       await tester.pump();
       await tester.pump();
-      // Event with null value also returns null, but event was consumed
+      // Evt with null value also returns null, but event was consumed
       expect(values, [null, null]);
 
       // Dispatch another event with actual value
@@ -317,9 +317,9 @@ void main() {
       expect(values, [null, null, 'actual']);
     });
 
-    testWidgets('Event with various types - int', (WidgetTester tester) async {
+    testWidgets('Evt with various types - int', (WidgetTester tester) async {
       final initialState = AppStateWithIntEvent(
-        numberEvt: Event<int>.spent(),
+        numberEvt: Evt<int>.spent(),
         counter: 0,
       );
 
@@ -355,11 +355,11 @@ void main() {
       expect(values, [null, 42, 0]);
     });
 
-    testWidgets('Event not consumed when widget disposed',
+    testWidgets('Evt not consumed when widget disposed',
         (WidgetTester tester) async {
       final initialState = AppState(
-        clearTextEvt: Event.spent(),
-        changeTextEvt: Event<String>.spent(),
+        clearTextEvt: Evt.spent(),
+        changeTextEvt: Evt<String>.spent(),
         counter: 0,
       );
 
@@ -410,14 +410,14 @@ void main() {
       // Dispatch another event while widget is hidden
       store.dispatch(ChangeTextAction('World'));
       await tester.pump();
-      // Event is in state but not consumed (no widget to consume it)
+      // Evt is in state but not consumed (no widget to consume it)
       expect(store.state.changeTextEvt.isNotSpent, true);
     });
 
     testWidgets('Rapid event dispatching', (WidgetTester tester) async {
       final initialState = AppState(
-        clearTextEvt: Event.spent(),
-        changeTextEvt: Event<String>.spent(),
+        clearTextEvt: Evt.spent(),
+        changeTextEvt: Evt<String>.spent(),
         counter: 0,
       );
 
@@ -452,9 +452,9 @@ void main() {
       expect(values.last, 'Third');
     });
 
-    testWidgets('Event with complex type - List', (WidgetTester tester) async {
+    testWidgets('Evt with complex type - List', (WidgetTester tester) async {
       final initialState = AppStateWithListEvent(
-        itemsEvt: Event<List<String>>.spent(),
+        itemsEvt: Evt<List<String>>.spent(),
         counter: 0,
       );
 
@@ -487,11 +487,11 @@ void main() {
       expect(find.text('Items: apple, banana, cherry'), findsOneWidget);
     });
 
-    testWidgets('Event combined with select - independent rebuilds',
+    testWidgets('Evt combined with select - independent rebuilds',
         (WidgetTester tester) async {
       final initialState = AppState(
-        clearTextEvt: Event.spent(),
-        changeTextEvt: Event<String>.spent(),
+        clearTextEvt: Evt.spent(),
+        changeTextEvt: Evt<String>.spent(),
         counter: 0,
       );
 
@@ -510,7 +510,7 @@ void main() {
                   Builder(builder: (context) {
                     eventWidgetBuilds++;
                     var newText = context.event((state) => state.changeTextEvt);
-                    return Text('Event: ${newText ?? "none"}');
+                    return Text('Evt: ${newText ?? "none"}');
                   }),
                   // Widget using select
                   Builder(builder: (context) {
@@ -542,116 +542,14 @@ void main() {
       expect(selectWidgetBuilds, greaterThan(1));
     });
 
-    testWidgets('Event.from - consuming from multiple events',
+    testWidgets('Evt equality - spent events are equal',
         (WidgetTester tester) async {
-      final initialState = AppStateWithTwoEvents(
-        event1Evt: Event<String>.spent(),
-        event2Evt: Event<String>.spent(),
-        counter: 0,
-      );
-
-      final store = Store<AppStateWithTwoEvents>(initialState: initialState);
-      List<String?> values = [];
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: StoreProvider<AppStateWithTwoEvents>(
-            store: store,
-            child: Scaffold(
-              body: Builder(builder: (context) {
-                var combined = context.getEvent<AppStateWithTwoEvents, String>(
-                    (state) => Event.from(state.event1Evt, state.event2Evt));
-                values.add(combined);
-                return Text('Combined: ${combined ?? "none"}');
-              }),
-            ),
-          ),
-        ),
-      );
-
-      expect(values, [null]);
-
-      // Dispatch to first event
-      store.dispatch(SetEvent1Action('From Event 1'));
-      await tester.pump();
-      await tester.pump();
-      expect(values.last, 'From Event 1');
-
-      // Dispatch to second event (first is now spent, so second is consumed)
-      store.dispatch(SetEvent2Action('From Event 2'));
-      await tester.pump();
-      await tester.pump();
-      expect(values.last, 'From Event 2');
-
-      // Dispatch to first event again
-      store.dispatch(SetEvent1Action('From Event 1 Again'));
-      await tester.pump();
-      await tester.pump();
-      expect(values.last, 'From Event 1 Again');
-    });
-
-    testWidgets('MappedEvent - transforming event values',
-        (WidgetTester tester) async {
-      final initialState = AppStateWithMappedEvent(
-        indexEvt: Event<int>.spent(),
-        users: ['Alice', 'Bob', 'Charlie'],
-        counter: 0,
-      );
-
-      final store = Store<AppStateWithMappedEvent>(initialState: initialState);
-      List<String?> values = [];
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: StoreProvider<AppStateWithMappedEvent>(
-            store: store,
-            child: Scaffold(
-              body: Builder(builder: (context) {
-                var user = context.getEvent<AppStateWithMappedEvent, String>(
-                    (state) => Event.map(
-                        state.indexEvt,
-                        (int? index) =>
-                            index == null ? null : state.users[index]));
-                values.add(user);
-                return Text('User: ${user ?? "none"}');
-              }),
-            ),
-          ),
-        ),
-      );
-
-      expect(values, [null]);
-
-      // Dispatch index 1 -> should return "Bob"
-      store.dispatch(SetIndexAction(1));
-      await tester.pump();
-      await tester.pump();
-      expect(values.last, 'Bob');
-      expect(find.text('User: Bob'), findsOneWidget);
-
-      // Dispatch index 2 -> should return "Charlie"
-      store.dispatch(SetIndexAction(2));
-      await tester.pump();
-      await tester.pump();
-      expect(values.last, 'Charlie');
-      expect(find.text('User: Charlie'), findsOneWidget);
-
-      // Dispatch index 0 -> should return "Alice"
-      store.dispatch(SetIndexAction(0));
-      await tester.pump();
-      await tester.pump();
-      expect(values.last, 'Alice');
-      expect(find.text('User: Alice'), findsOneWidget);
-    });
-
-    testWidgets('Event equality - spent events are equal',
-        (WidgetTester tester) async {
-      final evt1 = Event<String>.spent();
-      final evt2 = Event<String>.spent();
+      final evt1 = Evt<String>.spent();
+      final evt2 = Evt<String>.spent();
       expect(evt1 == evt2, true);
 
-      final evt3 = Event<String>('value');
-      final evt4 = Event<String>('value');
+      final evt3 = Evt<String>('value');
+      final evt4 = Evt<String>('value');
       // Unspent events are never equal
       expect(evt3 == evt4, false);
 
@@ -666,9 +564,9 @@ void main() {
       expect(evt3 == evt4, true);
     });
 
-    testWidgets('Event isSpent and isNotSpent properties',
+    testWidgets('Evt isSpent and isNotSpent properties',
         (WidgetTester tester) async {
-      final evt = Event<String>('test');
+      final evt = Evt<String>('test');
       expect(evt.isSpent, false);
       expect(evt.isNotSpent, true);
 
@@ -690,8 +588,8 @@ extension BuildContextExtension on BuildContext {
 
 // Test state classes
 class AppState {
-  final Event clearTextEvt;
-  final Event<String> changeTextEvt;
+  final Evt clearTextEvt;
+  final Evt<String> changeTextEvt;
   final int counter;
 
   AppState({
@@ -701,8 +599,8 @@ class AppState {
   });
 
   AppState copyWith({
-    Event? clearTextEvt,
-    Event<String>? changeTextEvt,
+    Evt? clearTextEvt,
+    Evt<String>? changeTextEvt,
     int? counter,
   }) {
     return AppState(
@@ -726,12 +624,12 @@ class AppState {
 }
 
 class AppStateWithIntEvent {
-  final Event<int> numberEvt;
+  final Evt<int> numberEvt;
   final int counter;
 
   AppStateWithIntEvent({required this.numberEvt, required this.counter});
 
-  AppStateWithIntEvent copyWith({Event<int>? numberEvt, int? counter}) {
+  AppStateWithIntEvent copyWith({Evt<int>? numberEvt, int? counter}) {
     return AppStateWithIntEvent(
       numberEvt: numberEvt ?? this.numberEvt,
       counter: counter ?? this.counter,
@@ -751,12 +649,12 @@ class AppStateWithIntEvent {
 }
 
 class AppStateWithListEvent {
-  final Event<List<String>> itemsEvt;
+  final Evt<List<String>> itemsEvt;
   final int counter;
 
   AppStateWithListEvent({required this.itemsEvt, required this.counter});
 
-  AppStateWithListEvent copyWith({Event<List<String>>? itemsEvt, int? counter}) {
+  AppStateWithListEvent copyWith({Evt<List<String>>? itemsEvt, int? counter}) {
     return AppStateWithListEvent(
       itemsEvt: itemsEvt ?? this.itemsEvt,
       counter: counter ?? this.counter,
@@ -775,83 +673,11 @@ class AppStateWithListEvent {
   int get hashCode => Object.hash(itemsEvt, counter);
 }
 
-class AppStateWithTwoEvents {
-  final Event<String> event1Evt;
-  final Event<String> event2Evt;
-  final int counter;
-
-  AppStateWithTwoEvents({
-    required this.event1Evt,
-    required this.event2Evt,
-    required this.counter,
-  });
-
-  AppStateWithTwoEvents copyWith({
-    Event<String>? event1Evt,
-    Event<String>? event2Evt,
-    int? counter,
-  }) {
-    return AppStateWithTwoEvents(
-      event1Evt: event1Evt ?? this.event1Evt,
-      event2Evt: event2Evt ?? this.event2Evt,
-      counter: counter ?? this.counter,
-    );
-  }
-
-  @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) return true;
-    return other is AppStateWithTwoEvents &&
-        other.event1Evt == event1Evt &&
-        other.event2Evt == event2Evt &&
-        other.counter == counter;
-  }
-
-  @override
-  int get hashCode => Object.hash(event1Evt, event2Evt, counter);
-}
-
-class AppStateWithMappedEvent {
-  final Event<int> indexEvt;
-  // ignore: async_redux_lints/prefer_immutable_collections
-  final List<String> users;
-  final int counter;
-
-  AppStateWithMappedEvent({
-    required this.indexEvt,
-    required this.users,
-    required this.counter,
-  });
-
-  AppStateWithMappedEvent copyWith({
-    Event<int>? indexEvt,
-    List<String>? users,
-    int? counter,
-  }) {
-    return AppStateWithMappedEvent(
-      indexEvt: indexEvt ?? this.indexEvt,
-      users: users ?? this.users,
-      counter: counter ?? this.counter,
-    );
-  }
-
-  @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) return true;
-    return other is AppStateWithMappedEvent &&
-        other.indexEvt == indexEvt &&
-        other.counter == counter;
-  }
-
-  @override
-  int get hashCode => Object.hash(indexEvt, counter);
-}
-
 // Test actions
 class ClearTextAction extends ReduxAction<AppState> {
   @override
   AppState reduce() {
-    return state.copyWith(clearTextEvt: Event());
+    return state.copyWith(clearTextEvt: Evt());
   }
 }
 
@@ -861,7 +687,7 @@ class ChangeTextAction extends ReduxAction<AppState> {
 
   @override
   AppState reduce() {
-    return state.copyWith(changeTextEvt: Event<String>(text));
+    return state.copyWith(changeTextEvt: Evt<String>(text));
   }
 }
 
@@ -878,7 +704,7 @@ class SetNumberAction extends ReduxAction<AppStateWithIntEvent> {
 
   @override
   AppStateWithIntEvent reduce() {
-    return state.copyWith(numberEvt: Event<int>(number));
+    return state.copyWith(numberEvt: Evt<int>(number));
   }
 }
 
@@ -888,50 +714,6 @@ class SetItemsAction extends ReduxAction<AppStateWithListEvent> {
 
   @override
   AppStateWithListEvent reduce() {
-    return state.copyWith(itemsEvt: Event<List<String>>(items));
-  }
-}
-
-class SetEvent1Action extends ReduxAction<AppStateWithTwoEvents> {
-  final String value;
-  SetEvent1Action(this.value);
-
-  @override
-  AppStateWithTwoEvents reduce() {
-    return state.copyWith(event1Evt: Event<String>(value));
-  }
-}
-
-class SetEvent2Action extends ReduxAction<AppStateWithTwoEvents> {
-  final String value;
-  SetEvent2Action(this.value);
-
-  @override
-  AppStateWithTwoEvents reduce() {
-    return state.copyWith(event2Evt: Event<String>(value));
-  }
-}
-
-class IncrementCounter2Action extends ReduxAction<AppStateWithTwoEvents> {
-  @override
-  AppStateWithTwoEvents reduce() {
-    return state.copyWith(counter: state.counter + 1);
-  }
-}
-
-class SetIndexAction extends ReduxAction<AppStateWithMappedEvent> {
-  final int index;
-  SetIndexAction(this.index);
-
-  @override
-  AppStateWithMappedEvent reduce() {
-    return state.copyWith(indexEvt: Event<int>(index));
-  }
-}
-
-class IncrementCounter3Action extends ReduxAction<AppStateWithMappedEvent> {
-  @override
-  AppStateWithMappedEvent reduce() {
-    return state.copyWith(counter: state.counter + 1);
+    return state.copyWith(itemsEvt: Evt<List<String>>(items));
   }
 }

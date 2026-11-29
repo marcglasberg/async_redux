@@ -61,7 +61,7 @@ void main() {
     addTearDown(second.teardown);
 
     expect(first.options, isNot(same(second.options)));
-    expect(first.options.collectionEquality, CompareBy.byEquals);
+    expect(first.options.forbidDartCollections, isTrue);
     final deviceId = first.options.deviceId();
     expect(first.options.deviceId(), deviceId);
     expect(second.options.deviceId(), deviceId);
@@ -72,9 +72,9 @@ void main() {
 
   test('explicit options are available during construction and in MockStore', () {
     final options = StoreOptions(
-      defaultTimeoutMillis: 123,
+      defaultTimeout: const Duration(milliseconds: 123),
       deviceId: () => 42,
-      collectionEquality: CompareBy.byIdentity,
+      forbidDartCollections: false,
     );
     final store = Store<int>(
       initialState: 0,
@@ -92,8 +92,8 @@ void main() {
     addTearDown(store.teardown);
     addTearDown(mock.teardown);
     expect(mock.options, same(options));
-    expect(store.options.collectionEquality, CompareBy.byIdentity);
-    expect(mock.options.collectionEquality, CompareBy.byIdentity);
+    expect(store.options.forbidDartCollections, isFalse);
+    expect(mock.options.forbidDartCollections, isFalse);
   });
 
   final factories = <String, ReduxAction<int> Function()>{

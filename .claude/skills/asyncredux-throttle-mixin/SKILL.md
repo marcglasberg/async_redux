@@ -6,7 +6,7 @@ description: Limit how often an AsyncRedux action starts, including per-entity t
 # Throttle rapid dispatches
 
 `Throttle` admits the first dispatch immediately and silently skips further dispatches
-within its interval. Override `int get throttle` to set milliseconds (default 1000).
+within its interval. Override `Duration get throttle` to set the interval (default 1 second).
 The default lock is the action type. Override `lockBuilder()` with an immutable key
 such as `(runtimeType, itemId)` to throttle each entity independently.
 

@@ -14,10 +14,10 @@ void main() {
     final store = Store<State>(initialState: State(1));
 
     expect(store.state.count, 1);
-    await store.dispatch(IncrementSync());
+    await store.dispatchAndWait(IncrementSync());
     expect(store.state.count, 2);
 
-    await store.dispatch(IncrementAsync());
+    await store.dispatchAndWait(IncrementAsync());
     expect(store.state.count, 3);
   });
 
@@ -37,7 +37,7 @@ void main() {
 
     var actionSync = IncrementSync();
     expect(actionSync.status.isDispatched, false);
-    var promise1 = store.dispatch(actionSync);
+    var promise1 = store.dispatchAndWait(actionSync);
     expect(actionSync.status.isDispatched, true);
 
     // ignore: async_redux_lints/wait_fail_never_matches
@@ -58,7 +58,7 @@ void main() {
     var actionAsync = IncrementAsync();
     expect(actionAsync.status.isDispatched, false);
 
-    var promise2 = store.dispatch(actionAsync);
+    var promise2 = store.dispatchAndWait(actionAsync);
     expect(actionAsync.status.isDispatched, true);
 
     expect(store.isWaiting(IncrementAsync), true); // True!

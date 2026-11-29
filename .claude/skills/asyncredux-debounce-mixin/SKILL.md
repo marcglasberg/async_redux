@@ -6,8 +6,8 @@ description: Delay AsyncRedux actions until input settles, including per-field d
 # Debounce rapid dispatches
 
 Use `Debounce` for search input or validation that should run after a quiet period.
-Dispatch a new action from the input callback. Override `int get debounce` for the
-delay in milliseconds (default 333). The default lock is the action type. Override
+Dispatch a new action from the input callback. Override `Duration get debounce` for the
+delay (default 333 milliseconds). The default lock is the action type. Override
 `lockBuilder()` with an immutable key such as `(runtimeType, fieldId)` for independent
 inputs.
 

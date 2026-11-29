@@ -80,21 +80,21 @@ class MockStore<St> extends Store<St> {
   /// store.dispatch(MyAction());
   /// ```
   ///
+  /// Returns void. Use [dispatchAndWait] to await completion and obtain a status,
+  /// or [dispatchSync] for an explicit synchronous status.
   /// Method [dispatch] is of type [Dispatch].
   ///
   /// See also:
   /// - [dispatchSync] which dispatches sync actions, and throws if the action is async.
   /// - [dispatchAndWait] which dispatches both sync and async actions, and returns a Future.
   @override
-  FutureOr<ActionStatus> dispatch(
+  void dispatch(
     ReduxAction<St> action, {
     bool notify = true,
   }) {
     ReduxAction<St>? _action = _getMockedAction(action);
 
-    return (_action == null) //
-        ? Future.value(ActionStatus(context: (action, this)))
-        : super.dispatch(_action, notify: notify);
+    if (_action != null) super.dispatch(_action, notify: notify);
   }
 
   /// Dispatches the action, applying its reducer, and possibly changing the store state.

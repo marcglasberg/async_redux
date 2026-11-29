@@ -331,7 +331,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(liked: false));
 
     expect(
-      () => store.dispatch(OptimisticSyncWithNonReentrantAction()),
+      () => store.dispatchAndWait(OptimisticSyncWithNonReentrantAction()),
       throwsA(isA<AssertionError>().having(
         (e) => e.message,
         'message',
@@ -353,7 +353,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(liked: false));
 
     expect(
-      () => store.dispatch(OptimisticSyncWithThrottleAction()),
+      () => store.dispatchAndWait(OptimisticSyncWithThrottleAction()),
       throwsA(isA<AssertionError>().having(
         (e) => e.message,
         'message',
@@ -447,7 +447,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(liked: false));
 
     expect(
-      () => store.dispatch(OptimisticSyncWithFreshAction()),
+      () => store.dispatchAndWait(OptimisticSyncWithFreshAction()),
       throwsA(isA<AssertionError>().having(
         (e) => e.message,
         'message',
@@ -494,7 +494,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(liked: false));
 
     expect(
-      () => store.dispatch(OptimisticSyncWithUnlimitedRetriesAction()),
+      () => store.dispatchAndWait(OptimisticSyncWithUnlimitedRetriesAction()),
       throwsA(isA<AssertionError>().having(
         (e) => e.message,
         'message',
@@ -531,7 +531,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(liked: false));
 
     expect(
-      () => store.dispatch(OptimisticSyncWithDebounceAction()),
+      () => store.dispatchAndWait(OptimisticSyncWithDebounceAction()),
       throwsA(isA<AssertionError>().having(
         (e) => e.message,
         'message',

@@ -13,7 +13,7 @@ void main() {
 
   setUp(() {
     store = Store<AppState>(
-      initialState: AppState(counter: 0, name: 'Mary', evt: Event<String>.spent()),
+      initialState: AppState(counter: 0, name: 'Mary', evt: Evt<String>.spent()),
     );
   });
 
@@ -169,11 +169,11 @@ void main() {
 class AppState {
   final int counter;
   final String name;
-  final Event<String> evt;
+  final Evt<String> evt;
 
   AppState({required this.counter, required this.name, required this.evt});
 
-  AppState copy({int? counter, String? name, Event<String>? evt}) => AppState(
+  AppState copy({int? counter, String? name, Evt<String>? evt}) => AppState(
         counter: counter ?? this.counter,
         name: name ?? this.name,
         evt: evt ?? this.evt,
@@ -200,7 +200,7 @@ class FireEventAction extends ReduxAction<AppState> {
   FireEventAction(this.value);
 
   @override
-  AppState reduce() => state.copy(evt: Event<String>(value));
+  AppState reduce() => state.copy(evt: Evt<String>(value));
 }
 
 class _DidChangeDependencies extends StatefulWidget {

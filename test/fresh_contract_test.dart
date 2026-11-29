@@ -155,7 +155,7 @@ void main() {
       final action = create();
       final pending = store.dispatchAndWait(action);
       expect(store.internalMixinProps.freshKeyMap, contains('key'));
-      expect((store.dispatch(create()) as ActionStatus).isDispatchAborted, isTrue);
+      expect((_dispatchAndReadStatus(store, create())).isDispatchAborted, isTrue);
       expect(action.events.contains('reduce'), isFalse);
       gate.complete();
       await blocker;
@@ -232,7 +232,7 @@ abstract class _Config extends _Hooks with Fresh {
   }
 
   @override
-  int get freshFor => period;
+  Duration get freshFor => Duration(milliseconds: period);
 
   @override
   bool get ignoreFresh => ignore;
@@ -261,7 +261,7 @@ class _SequentialFirst extends _Hooks with Sequential, Fresh {
   Object computeFreshKey() => 'key';
 
   @override
-  int get freshFor => 100000;
+  Duration get freshFor => const Duration(milliseconds: 100000);
 
   @override
   int reduce() => runReduce();
@@ -287,4 +287,10 @@ class _Custom extends _Sync {
 
   @override
   void after() => events.add('custom after');
+}
+
+// Observe early aborts immediately without relying on a dispatch return value.
+ActionStatus _dispatchAndReadStatus(Store<int> store, ReduxAction<int> action) {
+  store.dispatch(action);
+  return action.status;
 }

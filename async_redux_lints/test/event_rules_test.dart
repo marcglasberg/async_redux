@@ -24,11 +24,11 @@ void main() {
 
 /// A stub of the events of package `async_redux`.
 const eventsStub = r'''
-typedef Evt<T> = Event<T>;
+typedef Event<T> = Evt<T>;
 
-class Event<T> {
-  Event([T? evtInfo]);
-  Event.spent();
+class Evt<T> {
+  Evt([T? evtInfo]);
+  Evt.spent();
   bool get isSpent => throw 0;
   T? consume() => throw 0;
   static Event<T> map<T, V>(Event<V> evt, T? Function(V?) mapFunction) => throw 0;

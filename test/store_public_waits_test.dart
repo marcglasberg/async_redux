@@ -5,8 +5,9 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('defaultTimeoutMillis starts at ten minutes', () {
-    expect(Store<int>(initialState: 0).options.defaultTimeoutMillis, 600000);
+  test('defaultTimeout starts at ten minutes', () {
+    expect(Store<int>(initialState: 0).options.defaultTimeout,
+        const Duration(minutes: 10));
   });
 
   for (final kind in _WaitKind.values) {
@@ -16,7 +17,7 @@ void main() {
           fakeAsync((clock) {
             final store = Store<int>(
               initialState: 0,
-              options: StoreOptions(defaultTimeoutMillis: 100),
+              options: StoreOptions(defaultTimeout: const Duration(milliseconds: 100)),
             );
             final action = _HeldAction();
             store.dispatch(action);
@@ -54,11 +55,11 @@ void main() {
         fakeAsync((clock) {
           final store = Store<int>(
             initialState: 0,
-            options: StoreOptions(defaultTimeoutMillis: 13),
+            options: StoreOptions(defaultTimeout: const Duration(milliseconds: 13)),
           );
           final other = Store<int>(
             initialState: 0,
-            options: StoreOptions(defaultTimeoutMillis: 100),
+            options: StoreOptions(defaultTimeout: const Duration(milliseconds: 100)),
           );
           final action = _HeldAction();
           final otherAction = _HeldAction();
@@ -103,7 +104,7 @@ void main() {
             final store = Store<int>(
               initialState: 0,
               options: StoreOptions(
-                defaultTimeoutMillis: disableByDefault ? -1 : 1,
+                defaultTimeout: Duration(milliseconds: disableByDefault ? -1 : 1),
               ),
             );
             final action = _HeldAction();
@@ -178,7 +179,7 @@ void main() {
           final waiting = store.waitCondition((state) {
             calls++;
             return state == 1;
-          }, timeoutMillis: 10);
+          }, timeout: const Duration(milliseconds: 10));
           waiting.then<void>((_) {}, onError: (Object value) => error = value);
           if (expire) {
             clock.elapse(const Duration(milliseconds: 10));
@@ -285,7 +286,7 @@ void main() {
               .waitActionCondition((actions, trigger) {
                 calls++;
                 return trigger != null;
-              }, timeoutMillis: 10)
+              }, timeout: const Duration(milliseconds: 10))
               .then<void>((_) {}, onError: (Object value) => error = value);
           if (expire) {
             clock.elapse(const Duration(milliseconds: 10));
@@ -389,7 +390,8 @@ void main() {
         [_HeldAction()],
       ]) {
         expect(() => store.waitAllActions(actions), throwsA(isA<StoreException>()));
-        await store.waitAllActions(actions, completeImmediately: true, timeoutMillis: 0);
+        await store.waitAllActions(actions, completeImmediately: true,
+            timeout: const Duration(milliseconds: 0));
       }
       for (final types in [
         <Type>[],
@@ -403,7 +405,7 @@ void main() {
         await store.waitAllActionTypes(
           types,
           completeImmediately: true,
-          timeoutMillis: 0,
+          timeout: const Duration(milliseconds: 0),
         );
       }
       await expectLater(
@@ -445,7 +447,7 @@ void main() {
       final store = Store<int>(initialState: 0);
       Object? error;
       store
-          .waitAnyActionTypeFinishes([], timeoutMillis: 2)
+          .waitAnyActionTypeFinishes([], timeout: const Duration(milliseconds: 2))
           .then<void>(
             (_) => fail('An empty type list cannot match'),
             onError: (Object value) => error = value,
@@ -495,26 +497,31 @@ Future<Object?> _wait(
   _WaitKind kind,
   Store<int> store,
   _HeldAction action,
-  int? timeoutMillis,
+  int? timeout,
 ) async {
   switch (kind) {
     case _WaitKind.state:
-      return store.waitCondition((state) => state == 1, timeoutMillis: timeoutMillis);
+      return store.waitCondition((state) => state == 1,
+          timeout: timeout == null ? null : Duration(milliseconds: timeout));
     case _WaitKind.actionCondition:
       return store.waitActionCondition(
         (actions, _) => actions.isEmpty,
-        timeoutMillis: timeoutMillis,
+        timeout: timeout == null ? null : Duration(milliseconds: timeout),
       );
     case _WaitKind.allActions:
-      await store.waitAllActions([action], timeoutMillis: timeoutMillis);
+      await store.waitAllActions([action],
+          timeout: timeout == null ? null : Duration(milliseconds: timeout));
       return null;
     case _WaitKind.actionType:
-      return store.waitActionType(_HeldAction, timeoutMillis: timeoutMillis);
+      return store.waitActionType(_HeldAction,
+          timeout: timeout == null ? null : Duration(milliseconds: timeout));
     case _WaitKind.allTypes:
-      await store.waitAllActionTypes([_HeldAction], timeoutMillis: timeoutMillis);
+      await store.waitAllActionTypes([_HeldAction],
+          timeout: timeout == null ? null : Duration(milliseconds: timeout));
       return null;
     case _WaitKind.anyType:
-      return store.waitAnyActionTypeFinishes([_HeldAction], timeoutMillis: timeoutMillis);
+      return store.waitAnyActionTypeFinishes([_HeldAction],
+          timeout: timeout == null ? null : Duration(milliseconds: timeout));
   }
 }
 

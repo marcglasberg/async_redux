@@ -18,7 +18,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     // First dispatch - should run since no key exists
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshAction(
         shouldFail: false,
         ignoreFresh: false,
@@ -27,7 +27,7 @@ void main() {
     expect(store.state.count, 1);
 
     // Dispatch again immediately - should abort (key is fresh)
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshAction(
         shouldFail: false,
         ignoreFresh: false,
@@ -61,7 +61,7 @@ void main() {
 
     // Dispatch again - should run because the key was removed after error
     // This time it succeeds, proving it actually ran
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshAction(
         shouldFail: false, // False!
         ignoreFresh: false,
@@ -83,7 +83,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     // First dispatch with short freshFor
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshAction(
         shouldFail: false,
         ignoreFresh: false,
@@ -95,7 +95,7 @@ void main() {
     await Future.delayed(const Duration(milliseconds: 200));
 
     // Now the key is stale, so it should run again
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshAction(
         shouldFail: false,
         ignoreFresh: false,
@@ -117,7 +117,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     // Create a stale key by dispatching and waiting
-    await store.dispatch(FreshAction(
+    await store.dispatchAndWait(FreshAction(
       shouldFail: false,
       ignoreFresh: false,
     ));
@@ -134,7 +134,7 @@ void main() {
     expect(store.state.count, 1); // No change due to failure
 
     // The key should still be stale, so we can dispatch again
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshAction(
         shouldFail: false,
         ignoreFresh: false,
@@ -156,7 +156,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     // First dispatch - should run
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshAction(
         shouldFail: false,
         ignoreFresh: false,
@@ -165,7 +165,7 @@ void main() {
     expect(store.state.count, 1);
 
     // Dispatch again immediately - should abort (key is still fresh)
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshAction(
         shouldFail: false,
         ignoreFresh: false,
@@ -179,7 +179,7 @@ void main() {
     );
 
     // Now it should run again
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshAction(
         shouldFail: false,
         ignoreFresh: false,
@@ -202,7 +202,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     // First dispatch with ignoreFresh - should run
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshAction(
         shouldFail: false,
         ignoreFresh: true,
@@ -211,7 +211,7 @@ void main() {
     expect(store.state.count, 1);
 
     // Dispatch again immediately with ignoreFresh - should run again
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshAction(
         shouldFail: false,
         ignoreFresh: true,
@@ -221,7 +221,7 @@ void main() {
 
     // After success, the key should be fresh
     // So a normal action (without ignoreFresh) should be aborted
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshAction(
         shouldFail: false,
         ignoreFresh: false,
@@ -230,7 +230,7 @@ void main() {
     expect(store.state.count, 2); // Aborted
 
     // Dispatch again immediately with ignoreFresh - should run again
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshAction(
         shouldFail: false,
         ignoreFresh: true,
@@ -262,7 +262,7 @@ void main() {
     expect(store.state.count, 0); // No change due to failure
 
     // The key should be removed, so a normal action should run.
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshAction(
         shouldFail: false,
         ignoreFresh: false,
@@ -295,7 +295,7 @@ void main() {
     expect(store.state.count, 0);
 
     // The key was manually removed, so it should run again
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshAction(
         shouldFail: false,
         shouldRemoveKey: false,
@@ -318,7 +318,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     // Dispatch action that removes its own key
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshAction(
         shouldRemoveKey: true, // Remove key!
         shouldFail: false,
@@ -328,7 +328,7 @@ void main() {
     expect(store.state.count, 1);
 
     // The key was removed, so it should run again immediately
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshAction(
         shouldFail: false,
         shouldRemoveKey: false,
@@ -351,28 +351,28 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     // Create fresh keys for different actions
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshAction(
         shouldFail: false,
         ignoreFresh: false,
       ),
     );
-    await store.dispatch(FreshAction2());
+    await store.dispatchAndWait(FreshAction2());
     expect(store.state.count, 2);
 
     // Both should be fresh, so re-dispatch should abort
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshAction(
         shouldFail: false,
         ignoreFresh: false,
       ),
     );
-    await store.dispatch(FreshAction2());
+    await store.dispatchAndWait(FreshAction2());
     expect(store.state.count, 2);
 
     // Now dispatch an action that removes all keys
     // Use ignoreFresh so it runs even though the key is fresh
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshAction(
         shouldRemoveAllKeys: true, // Remove all keys!
         shouldFail: false,
@@ -382,13 +382,13 @@ void main() {
     expect(store.state.count, 3);
 
     // Now both actions should run again (keys removed)
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshAction(
         shouldFail: false,
         ignoreFresh: false,
       ),
     );
-    await store.dispatch(FreshAction2());
+    await store.dispatchAndWait(FreshAction2());
     expect(store.state.count, 5);
   });
 
@@ -405,18 +405,18 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     // Dispatch first action with shared key
-    await store.dispatch(FreshActionSharedKey1());
+    await store.dispatchAndWait(FreshActionSharedKey1());
     expect(store.state.count, 1);
 
     // Dispatch second action with same key - should abort
-    await store.dispatch(FreshActionSharedKey2());
+    await store.dispatchAndWait(FreshActionSharedKey2());
     expect(store.state.count, 1);
 
     // Wait for fresh period to expire
     await Future.delayed(const Duration(milliseconds: 1100));
 
     // Now second action should run
-    await store.dispatch(FreshActionSharedKey2());
+    await store.dispatchAndWait(FreshActionSharedKey2());
     expect(store.state.count, 2);
   });
 
@@ -435,7 +435,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     // Action A runs successfully and sets the shared key as fresh.
-    await store.dispatch(FreshActionSharedKey1());
+    await store.dispatchAndWait(FreshActionSharedKey1());
     expect(store.state.count, 1);
 
     // Wait for the shared key to become stale (freshFor == 1000ms).
@@ -448,7 +448,7 @@ void main() {
 
     // After B's failure, the shared key should be stale again.
     // So another shared-key action should run and change the state.
-    await store.dispatch(FreshActionSharedKey1());
+    await store.dispatchAndWait(FreshActionSharedKey1());
     expect(store.state.count, 2);
   });
 
@@ -465,7 +465,7 @@ void main() {
       .run((_) async {
     var store = Store<AppState>(initialState: AppState(0));
 
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshAction(
         shouldFail: false,
         ignoreFresh: false,
@@ -473,11 +473,11 @@ void main() {
     );
     expect(store.state.count, 1);
 
-    await store.dispatch(FreshAction2());
+    await store.dispatchAndWait(FreshAction2());
     expect(store.state.count, 2);
 
     // Both should be fresh now
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshAction(
         shouldFail: false,
         ignoreFresh: false,
@@ -485,7 +485,7 @@ void main() {
     );
     expect(store.state.count, 2); // Aborted
 
-    await store.dispatch(FreshAction2());
+    await store.dispatchAndWait(FreshAction2());
     expect(store.state.count, 2); // Aborted
   });
 
@@ -502,25 +502,25 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     // Dispatch with param "A"
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshActionWithParams('A'),
     );
     expect(store.state.count, 1);
 
     // Dispatch with param "B" - different key, should run
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshActionWithParams('B'),
     );
     expect(store.state.count, 2);
 
     // Dispatch with param "A" again - same key, should abort
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshActionWithParams('A'),
     );
     expect(store.state.count, 2);
 
     // Dispatch with param "B" again - same key, should abort
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshActionWithParams('B'),
     );
     expect(store.state.count, 2);
@@ -539,13 +539,13 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     // Dispatch with param "X"
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshActionWithParams('X'),
     );
     expect(store.state.count, 1);
 
     // Dispatch with same param "X" - should abort
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshActionWithParams('X'),
     );
     expect(store.state.count, 1);
@@ -591,7 +591,7 @@ void main() {
     // - Uses the same shared key
     // - Executes quickly
     // - Succeeds
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshActionConcurrentFast(
         shouldFail: false,
       ),
@@ -612,7 +612,7 @@ void main() {
 
     // Dispatch another action with the same key
     // If B's freshness is preserved, this should abort
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshActionConcurrentFast(
         shouldFail: false,
       ),
@@ -625,7 +625,7 @@ void main() {
     await Future.delayed(const Duration(milliseconds: 1100));
 
     // Now the key should be stale, so dispatch should succeed
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshActionConcurrentFast(
         shouldFail: false,
       ),
@@ -651,7 +651,7 @@ void main() {
 
     // Step 1: Initial action C writes the first expiry and succeeds.
     // This gives us a "previous expiry" (_current != null for the next action).
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshActionConcurrentSlow(
         shouldFail: false,
         delayMillis: 0,
@@ -684,7 +684,7 @@ void main() {
     // Now:
     // - Map['concurrentKey'] = expiryA (from A), which is stale at this point.
     // - B.abortDispatch sees stale expiry and writes expiryB.
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshActionConcurrentFast(
         shouldFail: false,
       ),
@@ -707,7 +707,7 @@ void main() {
     // Step 5: Dispatch B again while its freshFor (1000ms) has not expired.
     // If B's freshness is preserved, this dispatch should abort
     // and the reducer should NOT run.
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshActionConcurrentFast(
         shouldFail: false,
       ),
@@ -718,7 +718,7 @@ void main() {
     // becomes stale and a new dispatch can run.
     await Future.delayed(const Duration(milliseconds: 1100));
 
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshActionConcurrentFast(
         shouldFail: false,
       ),
@@ -781,7 +781,7 @@ void main() {
     //     _newExpiryB = expiryB
     //
     // Then B.reduce succeeds and increments count.
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshActionConcurrentFast(
         shouldFail: false,
       ),
@@ -809,7 +809,7 @@ void main() {
     //
     // If B's freshness was preserved, this dispatch must abort
     // (abortDispatch returns true) and NOT increment the counter.
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshActionConcurrentFast(
         shouldFail: false,
       ),
@@ -821,7 +821,7 @@ void main() {
     // Optional: Wait for B's freshness to expire, then B should run again.
     await Future.delayed(const Duration(milliseconds: 1100));
 
-    await store.dispatch(
+    await store.dispatchAndWait(
       FreshActionConcurrentFast(
         shouldFail: false,
       ),
@@ -851,7 +851,7 @@ void main() {
     //     * increments count to 1.
     // - Then OuterActionNested throws.
     try {
-      await store.dispatch(OuterActionNested());
+      await store.dispatchAndWait(OuterActionNested());
       fail('Expected OuterActionNested to throw');
     } catch (_) {
       // Expected failure from OuterActionNested.
@@ -878,7 +878,7 @@ void main() {
     // If OuterActionNested had reverted or removed the key on error:
     // - the key would be stale
     // - CheckAction would run and increment count to 2.
-    await store.dispatch(CheckAction());
+    await store.dispatchAndWait(CheckAction());
 
     // Assert that CheckAction was aborted (did not increment the count).
     expect(store.state.count, 1);
@@ -899,7 +899,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     expect(
-      () => store.dispatch(FreshWithThrottleAction()),
+      () => store.dispatchAndWait(FreshWithThrottleAction()),
       throwsA(isA<AssertionError>().having(
         (e) => e.message,
         'message',
@@ -921,7 +921,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     expect(
-      () => store.dispatch(FreshWithNonReentrantAction()),
+      () => store.dispatchAndWait(FreshWithNonReentrantAction()),
       throwsA(isA<AssertionError>().having(
         (e) => e.message,
         'message',
@@ -945,7 +945,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     expect(
-      () => store.dispatch(FreshWithUnlimitedRetryAction()),
+      () => store.dispatchAndWait(FreshWithUnlimitedRetryAction()),
       throwsA(isA<AssertionError>().having(
         (e) => e.message,
         'message',
@@ -968,7 +968,7 @@ void main() {
 
     // Store detects NonReentrant combined with Throttle during admission
     expect(
-      () => store.dispatch(ThrottleWithNonReentrantAction()),
+      () => store.dispatchAndWait(ThrottleWithNonReentrantAction()),
       throwsA(isA<AssertionError>().having(
         (e) => e.message,
         'message',
@@ -993,7 +993,7 @@ void main() {
 
     // UnlimitedRetryCheckInternet.abortDispatch() runs and detects Throttle
     expect(
-      () => store.dispatch(ThrottleWithUnlimitedRetryAction()),
+      () => store.dispatchAndWait(ThrottleWithUnlimitedRetryAction()),
       throwsA(isA<AssertionError>().having(
         (e) => e.message,
         'message',
@@ -1018,7 +1018,7 @@ void main() {
 
     // UnlimitedRetryCheckInternet.abortDispatch() runs and detects NonReentrant
     expect(
-      () => store.dispatch(NonReentrantWithUnlimitedRetryAction()),
+      () => store.dispatchAndWait(NonReentrantWithUnlimitedRetryAction()),
       throwsA(isA<AssertionError>().having(
         (e) => e.message,
         'message',
@@ -1043,7 +1043,7 @@ void main() {
 
     // AbortWhenNoInternet.before() runs and detects CheckInternet
     expect(
-      () => store.dispatch(CheckInternetWithAbortWhenNoInternetAction()),
+      () => store.dispatchAndWait(CheckInternetWithAbortWhenNoInternetAction()),
       throwsA(isA<AssertionError>().having(
         (e) => e.message,
         'message',
@@ -1068,7 +1068,7 @@ void main() {
 
     // UnlimitedRetryCheckInternet.abortDispatch() runs first and detects CheckInternet
     expect(
-      () => store.dispatch(CheckInternetWithUnlimitedRetryAction()),
+      () => store.dispatchAndWait(CheckInternetWithUnlimitedRetryAction()),
       throwsA(isA<AssertionError>().having(
         (e) => e.message,
         'message',
@@ -1093,7 +1093,7 @@ void main() {
 
     // UnlimitedRetryCheckInternet.abortDispatch() runs first and detects AbortWhenNoInternet
     expect(
-      () => store.dispatch(AbortWhenNoInternetWithUnlimitedRetryAction()),
+      () => store.dispatchAndWait(AbortWhenNoInternetWithUnlimitedRetryAction()),
       throwsA(isA<AssertionError>().having(
         (e) => e.message,
         'message',
@@ -1124,7 +1124,7 @@ void main() {
 
     // Immediately dispatch another action with ignoreFresh
     // This happens within the same millisecond
-    await store.dispatch(RapidTestActionFast());
+    await store.dispatchAndWait(RapidTestActionFast());
     expect(store.state.count, 1);
 
     // Wait for the slow action to complete (and fail)
@@ -1132,7 +1132,7 @@ void main() {
 
     // The fast action's freshness should be preserved
     // If it was incorrectly reverted, this action would run
-    await store.dispatch(RapidTestActionCheck());
+    await store.dispatchAndWait(RapidTestActionCheck());
     expect(store.state.count, 1); // Should still be 1 (check was aborted)
   });
 
@@ -1151,7 +1151,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     try {
-      await store.dispatch(TripleNestOuterAction(
+      await store.dispatchAndWait(TripleNestOuterAction(
         middleShouldFail: false,
         innerShouldFail: true,
         outerShouldFail: true,
@@ -1163,7 +1163,7 @@ void main() {
     expect(store.state.count, 1);
 
     // C (ignoreFresh) failed and removed the key, so check action runs
-    await store.dispatch(TripleNestCheckAction());
+    await store.dispatchAndWait(TripleNestCheckAction());
     expect(store.state.count, 2); // Runs because C's failure removed key
   });
 
@@ -1181,7 +1181,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     // Note: A catches B's failure internally and succeeds
-    await store.dispatch(TripleNestOuterAction(
+    await store.dispatchAndWait(TripleNestOuterAction(
       middleShouldFail: true,
       innerShouldFail: false,
       outerShouldFail: false,
@@ -1192,7 +1192,7 @@ void main() {
     expect(store.state.count, 2);
 
     // Check if freshness is preserved from C
-    await store.dispatch(TripleNestCheckAction());
+    await store.dispatchAndWait(TripleNestCheckAction());
     expect(store.state.count, 2); // Should still be 2
   });
 
@@ -1212,7 +1212,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     // A runs and sets freshness with short duration (50ms)
-    await store.dispatch(RestoreTestActionA());
+    await store.dispatchAndWait(RestoreTestActionA());
     expect(store.state.count, 1);
 
     // Wait for A's freshness to expire
@@ -1225,7 +1225,7 @@ void main() {
 
     // B restored A's old entry, but that entry is stale (expired)
     // C should run because the restored freshness is already expired
-    await store.dispatch(RestoreTestActionC());
+    await store.dispatchAndWait(RestoreTestActionC());
     expect(store.state.count, 2); // C runs because restored entry is stale
   });
 
@@ -1256,7 +1256,7 @@ void main() {
     expect(store.state.count, 0);
 
     // D runs (key was removed) and succeeds
-    await store.dispatch(SequentialSucceedAction());
+    await store.dispatchAndWait(SequentialSucceedAction());
     expect(store.state.count, 1);
   });
 
@@ -1275,11 +1275,11 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     // A dispatches B inside, B fails (removes key), A succeeds
-    await store.dispatch(OuterNormalInnerIgnoreFreshAction());
+    await store.dispatchAndWait(OuterNormalInnerIgnoreFreshAction());
     expect(store.state.count, 1); // Only A incremented
 
     // Check freshness - B's failure removed the key, so this should run
-    await store.dispatch(OuterNormalCheckAction());
+    await store.dispatchAndWait(OuterNormalCheckAction());
     expect(store.state.count, 2); // Runs because key was removed by B's failure
   });
 
@@ -1327,7 +1327,7 @@ void main() {
     // Action 3 was likely the last to write (or one of the failing actions was)
     // When the last writer fails, it removes the key because ignoreFresh
     // sets _current = null, so failure removes the entry
-    await store.dispatch(ConcurrentIgnoreFreshCheck());
+    await store.dispatchAndWait(ConcurrentIgnoreFreshCheck());
     expect(store.state.count, 2); // Runs because key was removed
   });
 
@@ -1345,15 +1345,15 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     // A runs and sets freshness
-    await store.dispatch(AbortTestActionA());
+    await store.dispatchAndWait(AbortTestActionA());
     expect(store.state.count, 1);
 
     // B is aborted (doesn't run)
-    await store.dispatch(AbortTestActionB());
+    await store.dispatchAndWait(AbortTestActionB());
     expect(store.state.count, 1); // Still 1
 
     // Freshness should still be valid
-    await store.dispatch(AbortTestActionCheck());
+    await store.dispatchAndWait(AbortTestActionCheck());
     expect(store.state.count, 1); // Should abort
   });
 
@@ -1392,7 +1392,7 @@ class FreshAction extends ReduxAction<AppState> with Fresh {
   });
 
   @override
-  int get freshFor => _freshFor;
+  Duration get freshFor => Duration(milliseconds: _freshFor);
 
   @override
   bool get ignoreFresh => _ignoreFresh;
@@ -1415,7 +1415,7 @@ class FreshAction extends ReduxAction<AppState> with Fresh {
 // Second action type for testing different runtime types
 class FreshAction2 extends ReduxAction<AppState> with Fresh {
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   AppState reduce() {
@@ -1426,7 +1426,7 @@ class FreshAction2 extends ReduxAction<AppState> with Fresh {
 // Actions with shared key
 class FreshActionSharedKey1 extends ReduxAction<AppState> with Fresh {
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'sharedKey';
@@ -1439,7 +1439,7 @@ class FreshActionSharedKey1 extends ReduxAction<AppState> with Fresh {
 
 class FreshActionSharedKey2 extends ReduxAction<AppState> with Fresh {
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'sharedKey';
@@ -1452,7 +1452,7 @@ class FreshActionSharedKey2 extends ReduxAction<AppState> with Fresh {
 
 class FreshActionSharedKey2Fails extends ReduxAction<AppState> with Fresh {
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'sharedKey';
@@ -1470,7 +1470,7 @@ class FreshActionWithParams extends ReduxAction<AppState> with Fresh {
   FreshActionWithParams(this.param);
 
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object? freshKeyParams() => param;
@@ -1494,7 +1494,7 @@ class FreshActionConcurrentSlow extends ReduxAction<AppState> with Fresh {
   });
 
   @override
-  int get freshFor => freshForMillis;
+  Duration get freshFor => Duration(milliseconds: freshForMillis);
 
   @override
   Object computeFreshKey() => 'concurrentKey';
@@ -1518,7 +1518,7 @@ class FreshActionConcurrentFast extends ReduxAction<AppState> with Fresh {
   FreshActionConcurrentFast({required this.shouldFail});
 
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'concurrentKey';
@@ -1546,7 +1546,7 @@ class FreshActionConcurrentSlowIgnoreFresh extends ReduxAction<AppState>
   });
 
   @override
-  int get freshFor => freshForMillis;
+  Duration get freshFor => Duration(milliseconds: freshForMillis);
 
   @override
   bool get ignoreFresh => true;
@@ -1571,7 +1571,8 @@ class FreshActionConcurrentSlowIgnoreFresh extends ReduxAction<AppState>
 // Outer action: reserves freshness, then dispatches OverrideAction, then fails.
 class OuterActionNested extends ReduxAction<AppState> with Fresh {
   @override
-  int get freshFor => 1000; // Long enough so it won't expire during the test.
+  // Long enough so it won't expire during the test.
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'nestedKey';
@@ -1582,7 +1583,7 @@ class OuterActionNested extends ReduxAction<AppState> with Fresh {
   @override
   Future<AppState> reduce() async {
     // "External" writer: overrides the freshness while this action is running.
-    await dispatch(OverrideAction());
+    await dispatchAndWait(OverrideAction());
 
     // Now fail, after OverrideAction has already succeeded.
     throw Exception('OuterActionNested fails after override');
@@ -1592,7 +1593,7 @@ class OuterActionNested extends ReduxAction<AppState> with Fresh {
 // Override action: always runs, sets freshness, increments count.
 class OverrideAction extends ReduxAction<AppState> with Fresh {
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'nestedKey';
@@ -1610,7 +1611,7 @@ class OverrideAction extends ReduxAction<AppState> with Fresh {
 // Check action: normal Fresh semantics, used to verify freshness state.
 class CheckAction extends ReduxAction<AppState> with Fresh {
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'nestedKey';
@@ -1632,10 +1633,10 @@ class FreshWithThrottleAction extends ReduxAction<AppState>
         // ignore: private_collision_in_mixin_application, async_redux_lints/incompatible_mixins
         Fresh {
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
-  int get throttle => 1000;
+  Duration get throttle => const Duration(milliseconds: 1000);
 
   @override
   AppState reduce() {
@@ -1650,7 +1651,7 @@ class FreshWithNonReentrantAction extends ReduxAction<AppState>
         // ignore: private_collision_in_mixin_application, async_redux_lints/incompatible_mixins
         Fresh {
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   AppState reduce() {
@@ -1665,7 +1666,7 @@ class FreshWithUnlimitedRetryAction extends ReduxAction<AppState>
         // ignore: private_collision_in_mixin_application, async_redux_lints/incompatible_mixins
         Fresh {
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   AppState reduce() {
@@ -1680,7 +1681,7 @@ class ThrottleWithNonReentrantAction extends ReduxAction<AppState>
         // ignore: private_collision_in_mixin_application, async_redux_lints/incompatible_mixins
         NonReentrant {
   @override
-  int get throttle => 1000;
+  Duration get throttle => const Duration(milliseconds: 1000);
 
   @override
   AppState reduce() {
@@ -1695,7 +1696,7 @@ class ThrottleWithUnlimitedRetryAction extends ReduxAction<AppState>
         // ignore: private_collision_in_mixin_application, async_redux_lints/incompatible_mixins
         UnlimitedRetryCheckInternet {
   @override
-  int get throttle => 1000;
+  Duration get throttle => const Duration(milliseconds: 1000);
 
   @override
   AppState reduce() {
@@ -1761,7 +1762,7 @@ class RapidTestActionSlow extends ReduxAction<AppState> with Fresh {
   RapidTestActionSlow({required this.shouldFail});
 
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'rapidKey';
@@ -1778,7 +1779,7 @@ class RapidTestActionSlow extends ReduxAction<AppState> with Fresh {
 
 class RapidTestActionFast extends ReduxAction<AppState> with Fresh {
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'rapidKey';
@@ -1794,7 +1795,7 @@ class RapidTestActionFast extends ReduxAction<AppState> with Fresh {
 
 class RapidTestActionCheck extends ReduxAction<AppState> with Fresh {
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'rapidKey';
@@ -1821,7 +1822,7 @@ class TripleNestOuterAction extends ReduxAction<AppState> with Fresh {
   });
 
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'tripleNestKey';
@@ -1830,7 +1831,7 @@ class TripleNestOuterAction extends ReduxAction<AppState> with Fresh {
   Future<AppState?> reduce() async {
     await microtask;
     try {
-      await dispatch(TripleNestMiddleAction(
+      await dispatchAndWait(TripleNestMiddleAction(
         shouldFail: middleShouldFail,
         innerShouldFail: innerShouldFail,
       ));
@@ -1855,7 +1856,7 @@ class TripleNestMiddleAction extends ReduxAction<AppState> with Fresh {
   });
 
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'tripleNestKey';
@@ -1867,7 +1868,7 @@ class TripleNestMiddleAction extends ReduxAction<AppState> with Fresh {
   Future<AppState?> reduce() async {
     await microtask;
     try {
-      await dispatch(TripleNestInnerAction(shouldFail: innerShouldFail));
+      await dispatchAndWait(TripleNestInnerAction(shouldFail: innerShouldFail));
     } catch (_) {
       // Inner failed, but middle continues
     }
@@ -1885,7 +1886,7 @@ class TripleNestInnerAction extends ReduxAction<AppState> with Fresh {
   TripleNestInnerAction({required this.shouldFail});
 
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'tripleNestKey';
@@ -1904,7 +1905,7 @@ class TripleNestInnerAction extends ReduxAction<AppState> with Fresh {
 
 class TripleNestCheckAction extends ReduxAction<AppState> with Fresh {
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'tripleNestKey';
@@ -1921,7 +1922,8 @@ class TripleNestCheckAction extends ReduxAction<AppState> with Fresh {
 
 class RestoreTestActionA extends ReduxAction<AppState> with Fresh {
   @override
-  int get freshFor => 50; // Short, so B can run after it expires
+  // Short, so B can run after it expires
+  Duration get freshFor => const Duration(milliseconds: 50);
 
   @override
   Object computeFreshKey() => 'restoreKey';
@@ -1934,7 +1936,7 @@ class RestoreTestActionA extends ReduxAction<AppState> with Fresh {
 
 class RestoreTestActionB extends ReduxAction<AppState> with Fresh {
   @override
-  int get freshFor => 500; // Longer fresh period
+  Duration get freshFor => const Duration(milliseconds: 500); // Longer fresh period
 
   @override
   Object computeFreshKey() => 'restoreKey';
@@ -1948,7 +1950,7 @@ class RestoreTestActionB extends ReduxAction<AppState> with Fresh {
 
 class RestoreTestActionC extends ReduxAction<AppState> with Fresh {
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'restoreKey';
@@ -1969,7 +1971,7 @@ class SequentialFailAction extends ReduxAction<AppState> with Fresh {
   SequentialFailAction({required this.id});
 
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'sequentialKey';
@@ -1982,7 +1984,7 @@ class SequentialFailAction extends ReduxAction<AppState> with Fresh {
 
 class SequentialSucceedAction extends ReduxAction<AppState> with Fresh {
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'sequentialKey';
@@ -2000,7 +2002,7 @@ class SequentialSucceedAction extends ReduxAction<AppState> with Fresh {
 class OuterNormalInnerIgnoreFreshAction extends ReduxAction<AppState>
     with Fresh {
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'outerNormalKey';
@@ -2009,7 +2011,7 @@ class OuterNormalInnerIgnoreFreshAction extends ReduxAction<AppState>
   Future<AppState?> reduce() async {
     await microtask;
     try {
-      await dispatch(InnerIgnoreFreshFailAction());
+      await dispatchAndWait(InnerIgnoreFreshFailAction());
     } catch (_) {
       // Inner failed, outer continues
     }
@@ -2019,7 +2021,7 @@ class OuterNormalInnerIgnoreFreshAction extends ReduxAction<AppState>
 
 class InnerIgnoreFreshFailAction extends ReduxAction<AppState> with Fresh {
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'outerNormalKey';
@@ -2035,7 +2037,7 @@ class InnerIgnoreFreshFailAction extends ReduxAction<AppState> with Fresh {
 
 class OuterNormalCheckAction extends ReduxAction<AppState> with Fresh {
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'outerNormalKey';
@@ -2062,7 +2064,7 @@ class ConcurrentIgnoreFreshAction extends ReduxAction<AppState> with Fresh {
   });
 
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'concurrentIgnoreFreshKey';
@@ -2082,7 +2084,7 @@ class ConcurrentIgnoreFreshAction extends ReduxAction<AppState> with Fresh {
 
 class ConcurrentIgnoreFreshCheck extends ReduxAction<AppState> with Fresh {
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'concurrentIgnoreFreshKey';
@@ -2099,7 +2101,7 @@ class ConcurrentIgnoreFreshCheck extends ReduxAction<AppState> with Fresh {
 
 class AbortTestActionA extends ReduxAction<AppState> with Fresh {
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'abortTestKey';
@@ -2112,7 +2114,7 @@ class AbortTestActionA extends ReduxAction<AppState> with Fresh {
 
 class AbortTestActionB extends ReduxAction<AppState> with Fresh {
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'abortTestKey';
@@ -2126,7 +2128,7 @@ class AbortTestActionB extends ReduxAction<AppState> with Fresh {
 
 class AbortTestActionCheck extends ReduxAction<AppState> with Fresh {
   @override
-  int get freshFor => 1000;
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   @override
   Object computeFreshKey() => 'abortTestKey';

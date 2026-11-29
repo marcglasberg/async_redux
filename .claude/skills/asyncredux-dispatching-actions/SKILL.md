@@ -7,6 +7,8 @@ description: Dispatch AsyncRedux actions from widgets, the store, and reducers. 
 
 Use `context.dispatch(action)` in widget callbacks, `store.dispatch(action)` outside
 widgets, and `dispatch(action)` inside actions. Construct a fresh action per dispatch.
+`dispatch` returns `void`; use `dispatchAndWait` to await completion and obtain a
+`Future<ActionStatus>`, or `dispatchSync` for an immediate `ActionStatus`.
 
 | Method | Use when |
 | --- | --- |

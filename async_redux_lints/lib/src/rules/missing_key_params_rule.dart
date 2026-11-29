@@ -36,7 +36,7 @@ class MissingKeyParamsRule extends AnalysisRule {
     'Throttle': ['lockBuilder'],
     'Debounce': ['lockBuilder'],
     'Polling': ['pollingKeyParams', 'computePollingKey'],
-    'Sequential': ['sequentialKeyParams'],
+    'Sequential': ['sequentialKeyParams', 'computeSequentialKey'],
     'OptimisticSync': ['optimisticSyncKeyParams', 'computeOptimisticSyncKey'],
     'OptimisticSyncWithPush': ['optimisticSyncKeyParams', 'computeOptimisticSyncKey'],
   };

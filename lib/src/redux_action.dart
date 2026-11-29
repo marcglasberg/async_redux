@@ -208,6 +208,8 @@ abstract class ReduxAction<St> {
   /// If you pass the [notify] parameter as `false`, widgets will not necessarily rebuild because
   /// of this action, even if it changes the state.
   ///
+  /// Returns void. Use [dispatchAndWait] to await completion and obtain a status,
+  /// or [dispatchSync] for an explicit synchronous status.
   /// Method [dispatch] is of type [Dispatch].
   ///
   /// See also:
@@ -645,9 +647,9 @@ abstract class ReduxAction<St> {
   /// Returns a future which will complete when the given state [condition] is true.
   /// If the condition is already true when the method is called, the future completes immediately.
   ///
-  /// You may also provide a [timeoutMillis], which by default is 10 minutes.
-  /// To disable the timeout, make it -1.
-  /// Set [StoreOptions.defaultTimeoutMillis] when constructing the store.
+  /// You may also provide a [timeout], which by default is 10 minutes.
+  /// To disable the timeout, use a negative Duration.
+  /// Set [StoreOptions.defaultTimeout] when constructing the store.
   ///
   /// ```dart
   /// var action = await store.waitCondition((state) => state.name == "Bill");
@@ -656,9 +658,9 @@ abstract class ReduxAction<St> {
   @protected
   Future<ReduxAction<St>?> waitCondition(
     bool Function(St) condition, {
-    int? timeoutMillis,
+    Duration? timeout,
   }) =>
-      _store.waitCondition(condition, timeoutMillis: timeoutMillis);
+      _store.waitCondition(condition, timeout: timeout);
 
   /// Returns a future that completes when ALL given [actions] finished dispatching.
   /// You MUST provide at least one action, or a [StoreException] will be thrown.
@@ -711,7 +713,8 @@ abstract class ReduxAction<St> {
     if (otherActions.isEmpty) return Future.value();
 
     return _store.waitAllActions(otherActions,
-        completeImmediately: completeImmediately, timeoutMillis: -1);
+        completeImmediately: completeImmediately,
+            timeout: const Duration(milliseconds: -1));
   }
 
   /// Returns a future that completes when NO action of the given type is in progress
@@ -808,7 +811,8 @@ abstract class ReduxAction<St> {
           'to finish. To run actions of the same type one at a time, '
           'use the Sequential mixin instead.');
 
-    return _store.waitActionType(actionType, completeImmediately: true, timeoutMillis: -1);
+    return _store.waitActionType(actionType, completeImmediately: true,
+        timeout: const Duration(milliseconds: -1));
   }
 
   /// Returns a future that completes when NO action of the given types is in progress
@@ -899,7 +903,8 @@ abstract class ReduxAction<St> {
     // Nothing else to wait for.
     if (otherTypes.isEmpty) return Future.value();
 
-    return _store.waitAllActionTypes(otherTypes, completeImmediately: true, timeoutMillis: -1);
+    return _store.waitAllActionTypes(otherTypes, completeImmediately: true,
+        timeout: const Duration(milliseconds: -1));
   }
 
   /// An async reducer (one that returns Future<AppState?>) must never complete without at least

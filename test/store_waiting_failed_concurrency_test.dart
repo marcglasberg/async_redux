@@ -248,7 +248,7 @@ void main() {
           .waitActionCondition((actions, trigger) {
             seen.add((Set<ReduxAction<int>>.identity()..addAll(actions), trigger));
             return trigger != null && actions.isEmpty;
-          }, timeoutMillis: -1)
+          }, timeout: const Duration(milliseconds: -1))
           .then((_) => done = true);
       trackDispatch(store, a);
       trackDispatch(store, b);

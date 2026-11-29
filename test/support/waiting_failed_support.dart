@@ -139,7 +139,10 @@ TrackingDispatch trackDispatch(
 }) {
   final result = TrackingDispatch();
   try {
-    final dispatched = store.dispatch(action, notify: notify);
+    final FutureOr<ActionStatus> dispatched = action.isSync()
+        ? store.dispatchSync(action, notify: notify)
+        : store.dispatchAndWait(action, notify: notify);
+    if (action.status.isDispatchAborted) result.status = action.status;
     if (dispatched is Future<ActionStatus>) {
       dispatched.then<void>(
         (status) => result.status = status,

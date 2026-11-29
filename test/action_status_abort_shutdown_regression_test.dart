@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:async_redux/async_redux.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -11,11 +13,13 @@ void main() {
         addTearDown(store.teardown);
         final action = _SyncAction()..abort = true;
         final initial = action.status;
-        final result = await switch (api) {
-          'dispatch' => store.dispatch(action),
+        if (api == 'dispatch') store.dispatch(action);
+        final FutureOr<ActionStatus> pending = switch (api) {
+          'dispatch' => action.status,
           'dispatchSync' => store.dispatchSync(action),
           _ => store.dispatchAndWait(action),
         };
+        final result = await pending;
         expect(result.isDispatchAborted, isTrue);
         expect(result.isDispatched, isFalse);
         expect(result.isCompleted, isFalse);

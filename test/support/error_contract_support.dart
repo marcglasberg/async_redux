@@ -200,7 +200,9 @@ DispatchResult dispatchCapturing(
 }) {
   final result = DispatchResult();
   try {
-    final status = store.dispatch(action, notify: notify);
+    final FutureOr<ActionStatus> status = action.isSync()
+        ? store.dispatchSync(action, notify: notify)
+        : store.dispatchAndWait(action, notify: notify);
     if (status is Future<ActionStatus>) {
       result.returnedFuture = true;
       status.then<void>(

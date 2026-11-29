@@ -49,25 +49,33 @@ widgets without mounting them.
 `context.read()` for one-time reads. Replace `Wait` and `WaitAction` with
 `context.isWaiting(MyAction, statusKey: key)` and the action's `statusKey` getter.
 The store options `modelObserver` and `defaultDistinct` have been removed with the
-connector APIs. Move `Store(immutableCollectionEquality: ...)` to
-`Store(options: StoreOptions(collectionEquality: ...))` to configure collection
-comparison in selectors.
+connector APIs. Collection comparison settings have also been removed.
 
-Selectors use the selected value's own `==` by default
-(`collectionEquality: CompareBy.byEquals`).
-Ordinary Dart List, Set, Map, and Iterable values normally compare by identity;
-FIC's IList, ISet, IMap, and IMapOfSets respect their own equality configuration.
-`CompareBy.byIdentity` uses object identity, also accepting FIC's `same` comparison
-of shared internal structures and equal configurations.
-`CompareBy.byDeepEquals` recursively compares ordinary collections by contents
-(ordered List/Iterable, unordered Set/Map), delegating to FIC's item comparison
-methods when it reaches FIC. It does not recursively inspect items inside FIC.
+Selectors always use the selected value's own `==`. FIC collections respect their
+own equality configuration. By default, selectors reject ordinary Dart List, Set,
+and Map results, including constant and unmodifiable collections. Use IList, ISet, or IMap from `fast_immutable_collections` instead:
 
-Records and other objects always use their own `==`; this option does not inspect
-their fields. Prefer `(state.name, state.counter)` to select several fields without
-allocating a list that compares by identity. Selectors returning newly created
-ordinary collections with equal contents can rebuild more often under the default;
-opt into deep comparison when that is desired. Keep selected values immutable.
+```dart
+context.select((st) => [st.name, st.counter].lock);
+context.select((st) => st.items.where((item) => item.active).toIList());
+context.select((st) => (st.name, st.counter)); // A record is also fine.
+```
+
+Only the immediate result is checked: fields, record components and collection
+items are not inspected. Other Iterable implementations are allowed, including
+custom immutable collections and lazy `.where()` results. They still use their own
+`==`; use `.toIList()` when content equality is needed for a lazy iterable. Set `Store(options:
+StoreOptions(forbidDartCollections: false))` to allow Dart collections. This keeps
+comparison by their own `==` (normally identity); it does not enable deep comparison.
+Disable the corresponding lint rules separately if you opt out. Keep selected
+values immutable between state updates.
+
+`dispatchAndWaitAllActions` has been removed. In tests, compose the existing methods:
+
+```dart
+final status = await store.dispatchAndWait(MyAction());
+await store.waitAllActions([], completeImmediately: true, timeout: timeout);
+```
 
 ## Flutter design-package migration
 
@@ -467,7 +475,7 @@ ends, the data becomes _stale_ and the action may run again.
 ```dart
 class LoadPrices extends Action with Fresh {  
   
-  final int freshFor = 5000; // Milliseconds
+  final Duration freshFor = const Duration(milliseconds: 5000);
 
   Future<AppState> reduce() async {      
     var result = await loadJson('https://example.com/prices');              
@@ -487,7 +495,7 @@ Once the period ends, the next dispatch is allowed to run again.
 
 ```dart
 class RefreshFeed extends Action with Throttle {
-  final int throttle = 3000; // Milliseconds
+  final Duration throttle = const Duration(milliseconds: 3000);
 
   Future<AppState> reduce() async {
     final items = await loadJson('https://example.com/feed');
@@ -510,7 +518,7 @@ class SearchText extends Action with Debounce {
   final String searchTerm;
   SearchText(this.searchTerm);
   
-  final int debounce = 300; // Milliseconds
+  final Duration debounce = const Duration(milliseconds: 300);
 
   Future<AppState> reduce() async {
       

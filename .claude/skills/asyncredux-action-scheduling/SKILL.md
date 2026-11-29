@@ -7,8 +7,8 @@ description: Use AsyncRedux Fresh, Polling, and Sequential for freshness windows
 
 ## Freshness
 
-Use `Fresh` to skip fetches within a freshness window. Override `freshFor` in
-milliseconds and return an immutable entity key from `freshKeyParams()` when needed.
+Use `Fresh` to skip fetches within a freshness window. Override `freshFor` with a
+Duration and return an immutable entity key from `freshKeyParams()` when needed.
 Override `ignoreFresh` for a forced fetch. A failed run restores the previous key
 state. Use `removeKey()` to invalidate the current key.
 
@@ -23,12 +23,16 @@ execution controls on the tick action so they cannot prevent a stop command.
 
 ## Sequential work
 
-Use `Sequential` when every action must run in dispatch order. All users of the
-mixin in a store share a queue by default. Return a stable key from
-`sequentialKeyParams()` for independent queues. Never await an action queued behind
-the current action in the same queue. If you override `before`, await `super.before()`
-first. Preserve `super.after()` even if cleanup fails. Override `discardQueueOnError`
-only when pending actions depend on the failed action.
+Use `Sequential` for FIFO execution within a queue. Each action type has its own
+queue per store by default: `(runtimeType, sequentialKeyParams())`. Normally,
+override `sequentialKeyParams()` to distinguish entities within the same type.
+Use stable immutable values, or records for multiple parameters, not new Lists.
+For cross-type sharing, explicitly override `computeSequentialKey()` in each type
+with the same complete key, such as `('userChanges', userId)`. This replaces the
+automatic type component and parameter call. Never await an action queued behind
+the current action in the same queue. Store manages queue admission and release,
+so Sequential does not require super calls in before/after. Override
+`discardQueueOnError` only when pending actions depend on the failed action.
 
 This example uses the state and base action from the setup skill.
 

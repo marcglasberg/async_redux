@@ -17,6 +17,19 @@ class MissingKeyParamsTest extends AsyncReduxRuleTest {
     super.setUp();
   }
 
+  Future<void> test_sequentialCompleteKeyOverride_isValid() async {
+    await assertNoDiagnostics('''$header
+class Save extends ReduxAction<AppState> with Sequential {
+  final String userId;
+  Save(this.userId);
+  @override
+  Object computeSequentialKey() => ('users', userId);
+  @override
+  Future<AppState?> reduce() async => null;
+}
+''');
+  }
+
   Future<void> test_nonReentrant() async {
     var code = '''$header
 class LoadUserCart extends ReduxAction<AppState> with NonReentrant {

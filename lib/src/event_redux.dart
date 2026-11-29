@@ -7,14 +7,6 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
-/// When the [Event] class was created, Flutter did not have any class named
-/// `Event`. Now there is. For this reason, this typedef allows you to use Evt
-/// instead. You can hide one of them, by importing AsyncRedux like this:
-/// import 'package:async_redux/async_redux.dart' hide Event;
-/// or
-/// import 'package:async_redux/async_redux.dart' hide Evt;
-typedef Evt<T> = Event<T>;
-
 /// Events are one-time notifications stored in the Redux state, used to trigger
 /// side effects in widgets such as showing dialogs, clearing text fields, or
 /// navigating to new screens.
@@ -38,14 +30,14 @@ typedef Evt<T> = Event<T>;
 /// ```dart
 /// // In your state
 /// class AppState {
-///   final Event clearTextEvt;
+///   final Evt clearTextEvt;
 ///   AppState({required this.clearTextEvt});
 /// }
 ///
 /// // In your action
 /// class ClearTextAction extends ReduxAction<AppState> {
 ///   @override
-///   AppState reduce() => state.copy(clearTextEvt: Event());
+///   AppState reduce() => state.copy(clearTextEvt: Evt());
 /// }
 ///
 /// // In your widget
@@ -61,7 +53,7 @@ typedef Evt<T> = Event<T>;
 /// ```dart
 /// // In your state
 /// class AppState {
-///   final Event<String> changeTextEvt;
+///   final Evt<String> changeTextEvt;
 ///   AppState({required this.changeTextEvt});
 /// }
 ///
@@ -70,7 +62,7 @@ typedef Evt<T> = Event<T>;
 ///   @override
 ///   Future<AppState> reduce() async {
 ///     String newText = await fetchTextFromApi();
-///     return state.copy(changeTextEvt: Event<String>(newText));
+///     return state.copy(changeTextEvt: Evt<String>(newText));
 ///   }
 /// }
 ///
@@ -84,11 +76,11 @@ typedef Evt<T> = Event<T>;
 ///
 /// ## Return Values
 ///
-/// - For events with **no generic type** (`Event`): `Event.consume()`
+/// - For events with **no generic type** (`Evt`): `Evt.consume()`
 ///   returns **true** if the event was dispatched, or **false** if it was
 ///   already spent.
 ///
-/// - For events with **a value type** (`Event<T>`): `Event.consume()` returns
+/// - For events with **a value type** (`Evt<T>`): `Evt.consume()` returns
 ///   the **value** if the event was dispatched, or **null** if it was already
 ///   spent.
 ///
@@ -96,25 +88,25 @@ typedef Evt<T> = Event<T>;
 ///
 /// - Events are consumed only once. After consumption, they are marked as "spent".
 /// - Each event can be consumed by **one single widget**.
-/// - Always initialize events as spent: `Event.spent()` or `Event<T>.spent()`.
+/// - Always initialize events as spent: `Evt.spent()` or `Evt<T>.spent()`.
 /// - The widget will rebuild when a new event is dispatched, even if it has the
 ///   same internal value as a previous event, because each event instance is
 ///   unique.
 ///
 /// For more info: https://asyncredux.com AND https://pub.dev/packages/async_redux
 ///
-/// Note: For `Event<bool>()` with no value provided, the value defaults to
+/// Note: For `Evt<bool>()` with no value provided, the value defaults to
 /// `true` (not `null`), so that `consume()` returns `true` as expected.
 ///
-class Event<T> {
+class Evt<T> {
   bool _spent;
   final T? _evtInfo;
 
-  Event([T? evtInfo])
+  Evt([T? evtInfo])
       : _evtInfo = (T == bool && evtInfo == null) ? (true as T) : evtInfo,
         _spent = false;
 
-  Event.spent()
+  Evt.spent()
       : _evtInfo = null,
         _spent = true;
 
@@ -126,10 +118,10 @@ class Event<T> {
   ///
   /// After consumption, the event is marked as spent and will not trigger again.
   ///
-  /// - For events with no generic type (`Event`): Returns **true** if the event
+  /// - For events with no generic type (`Evt`): Returns **true** if the event
   ///   was dispatched, or **false** if it was already spent.
   ///
-  /// - For events with a value type (`Event<T>`): Returns the **value** if the
+  /// - For events with a value type (`Evt<T>`): Returns the **value** if the
   ///   event was dispatched, or **null** if it was already spent.
   ///
   /// This method is called internally by `context.getEvent()`
@@ -168,46 +160,10 @@ class Event<T> {
   }
 
   @override
-  String toString() => 'Event('
+  String toString() => 'Evt('
       '${state.toString()}'
       '${_spent == true ? ', spent' : ''}'
       ')';
-
-  /// Creates an event which is transformed by a function that usually needs
-  /// the store state.
-  ///
-  /// You must provide the event and a map-function. The map-function must be
-  /// able to deal with the spent state (null or false, accordingly).
-  ///
-  /// This is useful when you need to derive a new event value from an existing
-  /// event, typically by looking up additional data from the state.
-  ///
-  /// **Example:** If `state.indexEvt = Event<int>(5)` and you need to get a
-  /// user from it:
-  ///
-  /// ```dart
-  /// var mapFunction = (int? index) => index == null ? null : state.users[index];
-  /// Event<User> userEvt = Event.map(state.indexEvt, mapFunction);
-  /// ```
-  static Event<T> map<T, V>(Event<V> evt, T? Function(V?) mapFunction) =>
-      MappedEvent<V, T>(evt, mapFunction);
-
-  /// Creates an event which consumes from more than one event.
-  ///
-  /// If the first event is not spent, it will be consumed, and the second
-  /// will not. If the first event is spent, the second one will be consumed.
-  ///
-  /// This is useful when you have multiple sources for the same event and want
-  /// to consume from whichever one is available.
-  ///
-  /// **Note:** If both events are NOT spent, the method will have to be called
-  /// twice to consume both. If both are spent, returns `null`.
-  ///
-  /// **Example:**
-  /// ```dart
-  /// Event<String> combinedEvt = Event.from(localMessageEvt, remoteMessageEvt);
-  /// ```
-  factory Event.from(Event<T> evt1, Event<T> evt2) => EventMultiple(evt1, evt2);
 
   /// Consumes from more than one event, prioritizing the first event.
   ///
@@ -222,9 +178,9 @@ class Event<T> {
   ///
   /// **Example:**
   /// ```dart
-  /// String? message = Event.consumeFrom(localMessageEvt, remoteMessageEvt);
+  /// String? message = Evt.consumeFrom(localMessageEvt, remoteMessageEvt);
   /// ```
-  static T? consumeFrom<T>(Event<T> evt1, Event<T> evt2) {
+  static T? consumeFrom<T>(Evt<T> evt1, Evt<T> evt2) {
     T? evt = evt1.consume();
     evt ??= evt2.consume();
     return evt;
@@ -242,7 +198,7 @@ class Event<T> {
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||
-        other is Event &&
+        other is Evt &&
             runtimeType == other.runtimeType
 
             /// 1) Events not spent are never considered equal to any other,
@@ -263,98 +219,10 @@ class Event<T> {
   int get hashCode => 0;
 }
 
-/// An event that combines multiple sub-events, consuming them in priority order.
-///
-/// When consuming this event:
-/// - If the first sub-event is not spent, it will be consumed, and the second
-///   will not.
-/// - If the first sub-event is spent, the second one will be consumed.
-///
-/// This is useful when you have multiple sources for the same event and want
-/// to consume from whichever one is available.
-///
-/// **Note:** If both sub-events are NOT spent, the multiple-event will have to
-/// be consumed twice to consume both sub-events. If both sub-events are spent,
-/// returns null when consumed.
-///
-/// **Example:**
-/// ```dart
-/// Event<String> combinedEvt = EventMultiple(localMessageEvt, remoteMessageEvt);
-/// ```
-class EventMultiple<T> extends Event<T> {
-  // ignore: async_redux_lints/event_name_suffix
-  Event<T> evt1;
-  // ignore: async_redux_lints/event_name_suffix
-  Event<T> evt2;
-
-  EventMultiple(Event? evt1, Event? evt2)
-      : evt1 = evt1 as Event<T>? ?? Event<T>.spent(),
-        evt2 = evt2 as Event<T>? ?? Event<T>.spent();
-
-  // Is spent only if both are spent.
-  @override
-  bool get isSpent => evt1.isSpent && evt2.isSpent;
-
-  /// Returns the event state and consumes the event.
-  ///
-  /// Consumes the first non-spent event. If the first event is not spent, it
-  /// will be consumed and returned. Otherwise, the second event will be
-  /// consumed and returned.
-  @override
-  T? consume() {
-    return Event.consumeFrom(evt1, evt2);
-  }
-
-  /// Returns the event state without consuming it.
-  ///
-  /// Returns the state of the first non-spent event without consuming either event.
-  @override
-  T? get state {
-    T? st = evt1.state;
-    st ??= evt2.state;
-    return st;
-  }
-}
-
-/// An event whose value is transformed by a mapping function.
-///
-/// This is useful when your event value must be transformed by a function that
-/// usually needs the store state. You must provide the event and a map-function.
-/// The map-function must be able to deal with the spent state (null or false,
-/// accordingly).
-///
-/// This is commonly used when you need to derive a new event value from an
-/// existing event, typically by looking up additional data from the state.
-///
-/// **Example:** If `state.indexEvt = Event<int>(5)` and you need to get a user
-/// from it:
-///
-/// ```dart
-/// var mapFunction = (int? index) => index == null ? null : state.users[index];
-/// Event<User> userEvt = MappedEvent<int, User>(state.indexEvt, mapFunction);
-/// ```
-class MappedEvent<V, T> extends Event<T> {
-  Event<V> evt;
-  T? Function(V?) mapFunction;
-
-  MappedEvent(Event<V>? evt, this.mapFunction) : evt = evt ?? Event<V>.spent();
-
-  @override
-  bool get isSpent => evt.isSpent;
-
-  /// Returns the transformed event state and consumes the underlying event.
-  @override
-  T? consume() => mapFunction(evt.consume());
-
-  /// Returns the transformed event state without consuming it.
-  @override
-  T? get state => mapFunction(evt.state);
-}
-
 /// An event-like class that generates a "pulse" to trigger widget updates,
 /// but is NEVER CONSUMED.
 ///
-/// Unlike [Event] which is consumed after being read, [EvtState] can be used
+/// Unlike [Evt] which is consumed after being read, [EvtState] can be used
 /// with multiple widgets and will trigger rebuilds each time a new instance is
 /// created.
 ///
@@ -380,11 +248,11 @@ class MappedEvent<V, T> extends Event<T> {
 /// }
 /// ```
 ///
-/// **Key difference from Event:**
+/// **Key difference from Evt:**
 ///
-/// The [EvtState] class is never "consumed" (like the [Event] class is), which
+/// The [EvtState] class is never "consumed" (like the [Evt] class is), which
 /// means you can use it with more than one widget. Use [EvtState] when you need
-/// multiple widgets to react to the same trigger. Use [Event] when you need
+/// multiple widgets to react to the same trigger. Use [Evt] when you need
 /// one-time consumption by a single widget.
 ///
 /// Note: For `Evt<bool>()` with no value provided, the value defaults to

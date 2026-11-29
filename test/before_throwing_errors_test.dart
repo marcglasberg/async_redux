@@ -18,7 +18,7 @@ void main() {
     Object? error;
 
     try {
-      await store.dispatch(ActionBeforeFutureOr());
+      await store.dispatchAndWait(ActionBeforeFutureOr());
     } catch (_error) {
       error = _error;
     }
@@ -37,7 +37,7 @@ void main() {
     Object? error;
 
     try {
-      await store.dispatch(ActionSyncBeforeThrowsError());
+      await store.dispatchAndWait(ActionSyncBeforeThrowsError());
     } catch (_error) {
       error = _error;
     }
@@ -53,7 +53,7 @@ void main() {
     Object? error;
 
     try {
-      await store.dispatch(ActionAsyncBeforeThrowsError());
+      await store.dispatchAndWait(ActionAsyncBeforeThrowsError());
     } catch (_error) {
       error = _error;
     }
@@ -69,7 +69,7 @@ void main() {
     Object? error;
 
     try {
-      await store.dispatch(ActionAsyncBeforeThrowsErrorAsync());
+      await store.dispatchAndWait(ActionAsyncBeforeThrowsErrorAsync());
     } catch (_error) {
       error = _error;
     }
@@ -85,7 +85,7 @@ void main() {
     Object? error;
 
     try {
-      await store.dispatch(ActionSyncBeforeThrowsErrorWithWrapError());
+      await store.dispatchAndWait(ActionSyncBeforeThrowsErrorWithWrapError());
     } catch (_error) {
       error = _error;
     }
@@ -101,7 +101,7 @@ void main() {
     Object? error;
 
     try {
-      await store.dispatch(ActionAsyncBeforeThrowsErrorWithWrapError());
+      await store.dispatchAndWait(ActionAsyncBeforeThrowsErrorWithWrapError());
     } catch (_error) {
       error = _error;
     }
@@ -117,7 +117,7 @@ void main() {
     Object? error;
 
     try {
-      await store.dispatch(ActionAsyncBeforeThrowsErrorAsyncWithWrapError());
+      await store.dispatchAndWait(ActionAsyncBeforeThrowsErrorAsyncWithWrapError());
     } catch (_error) {
       error = _error;
     }
@@ -133,7 +133,8 @@ void main() {
     Object? error;
 
     try {
-      await store.dispatch(ActionWithBeforeAndReducerThatThrowsErrorWithWrapError());
+      await store.dispatchAndWait(
+          ActionWithBeforeAndReducerThatThrowsErrorWithWrapError());
     } catch (_error) {
       error = _error;
     }

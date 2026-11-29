@@ -107,7 +107,7 @@ void main() {
     var actionFail = AsyncActionThatFails(true);
 
     // The action is dispatched, but it's ASYNC. We wait for it.
-    await store.dispatch(actionFail);
+    await store.dispatchAndWait(actionFail);
 
     // Now it's failed.
     expect(store.isFailed(AsyncActionThatFails), true);

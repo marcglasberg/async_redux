@@ -62,7 +62,7 @@ void main() {
 
     try {
       // Future<AppState>? reduce()
-      await store.dispatch(ActionE());
+      await store.dispatchAndWait(ActionE());
     } catch (error) {
       error1 = error;
     }
@@ -78,7 +78,7 @@ void main() {
 
     try {
       // Future<AppState?>? reduce()
-      await store.dispatch(ActionF());
+      await store.dispatchAndWait(ActionF());
     } catch (error) {
       error2 = error;
     }
@@ -94,7 +94,7 @@ void main() {
 
     try {
       // FutureOr<AppState> reduce()
-      await store.dispatch(ActionG());
+      await store.dispatchAndWait(ActionG());
     } catch (error) {
       error3 = error;
     }
@@ -110,7 +110,7 @@ void main() {
 
     try {
       // FutureOr<AppState?> reduce()
-      await store.dispatch(ActionH());
+      await store.dispatchAndWait(ActionH());
     } catch (error) {
       error4 = error;
     }
@@ -126,7 +126,7 @@ void main() {
 
     try {
       // FutureOr<AppState>? reduce()
-      await store.dispatch(ActionI());
+      await store.dispatchAndWait(ActionI());
     } catch (error) {
       error5 = error;
     }
@@ -142,7 +142,7 @@ void main() {
 
     try {
       // FutureOr<AppState?>? reduce()
-      await store.dispatch(ActionJ());
+      await store.dispatchAndWait(ActionJ());
     } catch (error) {
       error6 = error;
     }

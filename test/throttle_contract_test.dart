@@ -15,9 +15,11 @@ void main() {
             ..removeOnError = remove;
           action.onAfter = () {
             expect(store.internalMixinProps.throttleLockMap, contains(null));
-            expect((store.dispatch(create()) as ActionStatus).isDispatchAborted, isTrue);
+            expect((_dispatchAndReadStatus(store, create())).isDispatchAborted, isTrue);
           };
-          final result = store.dispatch(action);
+          final FutureOr<ActionStatus> result = action.isSync()
+        ? store.dispatchSync(action)
+        : store.dispatchAndWait(action);
           if (action is _Sync) expect(result, isA<ActionStatus>());
           await result;
           final failed = stage != 'success';
@@ -241,7 +243,7 @@ abstract class _Config extends _Hooks with Throttle {
   }
 
   @override
-  int get throttle => period;
+  Duration get throttle => Duration(milliseconds: period);
 
   @override
   bool get ignoreThrottle => ignore;
@@ -272,4 +274,10 @@ class _Custom extends _Sync {
 
   @override
   void after() => events.add('custom after');
+}
+
+// Observe early aborts immediately without relying on a dispatch return value.
+ActionStatus _dispatchAndReadStatus(Store<int> store, ReduxAction<int> action) {
+  store.dispatch(action);
+  return action.status;
 }

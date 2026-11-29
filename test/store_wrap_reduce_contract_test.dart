@@ -22,7 +22,7 @@ void main() {
           final wrapper = _Wrapper(enabled);
           final store = Store<_State>(initialState: initial, wrapReduce: wrapper);
           final action = asyncReducer ? _Async(result) : _Sync(result);
-          final status = await store.dispatch(action);
+          final status = await store.dispatchAndWait(action);
           final processed = enabled && (resultKind == 'equal' || resultKind == 'changed');
           expect(wrapper.calls, processed ? [(initial, result)] : []);
           expect(store.state, same(processed ? wrapper.output : result ?? initial));
@@ -78,7 +78,7 @@ void main() {
         );
         final action = invalidActionWrapper ? _InvalidActionWrapper() : _Sync(_State(1));
         await expectLater(
-          Future.sync(() => store.dispatch(action)),
+          Future.sync(() => store.dispatchAndWait(action)),
           throwsA(isA<StoreException>()),
         );
         expect(action.calls, 0);
@@ -104,7 +104,7 @@ void main() {
         );
         final action = asyncReducer ? _Async(_State(1)) : _Sync(_State(1));
         await expectLater(
-          Future.sync(() => store.dispatch(action)),
+          Future.sync(() => store.dispatchAndWait(action)),
           throwsA(same(error)),
         );
         expect(action.calls, 1);

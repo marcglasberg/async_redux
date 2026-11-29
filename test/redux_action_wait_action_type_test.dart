@@ -66,7 +66,7 @@ void main() {
     test('never times out, even if the store default timeout is very short.', () async {
       var store = Store<State>(
         initialState: State(1),
-        options: StoreOptions(defaultTimeoutMillis: 10),
+        options: StoreOptions(defaultTimeout: const Duration(milliseconds: 10)),
       );
 
       // The awaited action takes much longer than the store default timeout.
@@ -174,7 +174,7 @@ void main() {
     test('never times out, even if the store default timeout is very short.', () async {
       var store = Store<State>(
         initialState: State(1),
-        options: StoreOptions(defaultTimeoutMillis: 10),
+        options: StoreOptions(defaultTimeout: const Duration(milliseconds: 10)),
       );
 
       // The awaited actions take much longer than the store default timeout.
@@ -340,7 +340,7 @@ void main() {
     test('never times out, even if the store default timeout is very short.', () async {
       var store = Store<State>(
         initialState: State(1),
-        options: StoreOptions(defaultTimeoutMillis: 10),
+        options: StoreOptions(defaultTimeout: const Duration(milliseconds: 10)),
       );
 
       // The awaited action takes much longer than the store default timeout.

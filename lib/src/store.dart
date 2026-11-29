@@ -22,7 +22,7 @@ part 'redux_action.dart';
 
 typedef Reducer<St> = FutureOr<St?> Function();
 
-typedef Dispatch<St> = FutureOr<ActionStatus> Function(
+typedef Dispatch<St> = void Function(
   ReduxAction<St> action, {
   bool notify,
 });
@@ -531,9 +531,9 @@ class Store<St> {
   /// like [waitActionCondition] it's `false`. This makes sense because of
   /// the different use cases for these methods.
   ///
-  /// You may also provide a [timeoutMillis], which by default is 10 minutes.
-  /// To disable the timeout, make it -1.
-  /// Set [StoreOptions.defaultTimeoutMillis] when constructing the store.
+  /// You may also provide a [timeout], which by default is 10 minutes.
+  /// To disable the timeout, use a negative Duration.
+  /// Set [StoreOptions.defaultTimeout] when constructing the store.
   ///
   /// This method is useful in tests, and it returns the action which changed
   /// the store state into the condition, in case you need it:
@@ -626,8 +626,8 @@ class Store<St> {
     bool completeImmediately = true,
     //
     /// The maximum time to wait for the condition to be met. The default is 10 minutes.
-    /// To disable the timeout, make it -1.
-    int? timeoutMillis,
+    /// To disable the timeout, use a negative Duration.
+    Duration? timeout,
   }) async {
     //
     // If the condition is already true when `waitCondition` is called.
@@ -648,15 +648,15 @@ class Store<St> {
 
       _stateConditionCompleters[completer] = condition;
 
-      int timeout = timeoutMillis ?? options.defaultTimeoutMillis;
+      final effectiveTimeout = timeout ?? options.defaultTimeout;
       var future = completer.future;
 
-      if (timeout >= 0)
+      if (!effectiveTimeout.isNegative)
         future = completer.future.timeout(
-          Duration(milliseconds: timeout),
+          effectiveTimeout,
           onTimeout: () {
             _stateConditionCompleters.remove(completer);
-            throw TimeoutException(null, Duration(milliseconds: timeout));
+            throw TimeoutException(null, effectiveTimeout);
           },
         );
 
@@ -698,9 +698,9 @@ class Store<St> {
   /// Note: The condition is only checked when some action is dispatched or finishes dispatching.
   /// It's not checked every time action statuses change.
   ///
-  /// You may also provide a [timeoutMillis], which by default is 10 minutes.
-  /// To disable the timeout, make it -1.
-  /// Set [StoreOptions.defaultTimeoutMillis] when constructing the store.
+  /// You may also provide a [timeout], which by default is 10 minutes.
+  /// To disable the timeout, use a negative Duration.
+  /// Set [StoreOptions.defaultTimeout] when constructing the store.
   ///
   /// Examples:
   ///
@@ -785,8 +785,8 @@ class Store<St> {
     String completedErrorMessage = "Awaited action condition was already true",
     //
     /// The maximum time to wait for the condition to be met. The default is 10 minutes.
-    /// To disable the timeout, make it -1.
-    int? timeoutMillis,
+    /// To disable the timeout, use a negative Duration.
+    Duration? timeout,
   }) {
     //
     // If the condition is already true when `waitActionCondition` is called.
@@ -806,15 +806,15 @@ class Store<St> {
 
       _actionConditionCompleters[completer] = condition;
 
-      int timeout = timeoutMillis ?? options.defaultTimeoutMillis;
+      final effectiveTimeout = timeout ?? options.defaultTimeout;
       var future = completer.future;
 
-      if (timeout >= 0)
+      if (!effectiveTimeout.isNegative)
         future = completer.future.timeout(
-          Duration(milliseconds: timeout),
+          effectiveTimeout,
           onTimeout: () {
             _actionConditionCompleters.remove(completer);
-            throw TimeoutException(null, Duration(milliseconds: timeout));
+            throw TimeoutException(null, effectiveTimeout);
           },
         );
 
@@ -837,9 +837,9 @@ class Store<St> {
   /// production, as it's very easy to create a deadlock. However, waiting for specific actions to
   /// finish is safe in production, as long as you're waiting for actions you just dispatched.
   ///
-  /// You may also provide a [timeoutMillis], which by default is 10 minutes.
-  /// To disable the timeout, make it -1.
-  /// Set [StoreOptions.defaultTimeoutMillis] when constructing the store.
+  /// You may also provide a [timeout], which by default is 10 minutes.
+  /// To disable the timeout, use a negative Duration.
+  /// Set [StoreOptions.defaultTimeout] when constructing the store.
   ///
   /// Examples:
   ///
@@ -908,20 +908,20 @@ class Store<St> {
   Future<void> waitAllActions(
     List<ReduxAction<St>>? actions, {
     bool completeImmediately = false,
-    int? timeoutMillis,
+    Duration? timeout,
   }) {
     if (actions == null || actions.isEmpty) {
       return waitActionCondition(
         completeImmediately: completeImmediately,
         completedErrorMessage: "No actions were in progress",
-        timeoutMillis: timeoutMillis,
+        timeout: timeout,
         (actions, triggerAction) => actions.isEmpty,
       );
     } else {
       return waitActionCondition(
         completeImmediately: completeImmediately,
         completedErrorMessage: "None of the given actions were in progress",
-        timeoutMillis: timeoutMillis,
+        timeout: timeout,
         //
         (actionsInProgress, triggerAction) {
           for (var action in actions) {
@@ -951,9 +951,9 @@ class Store<St> {
   ///   expect(action.status.originalError, isA<UserException>());
   ///   ```
   ///
-  /// You may also provide a [timeoutMillis], which by default is 10 minutes.
-  /// To disable the timeout, make it -1.
-  /// Set [StoreOptions.defaultTimeoutMillis] when constructing the store.
+  /// You may also provide a [timeout], which by default is 10 minutes.
+  /// To disable the timeout, use a negative Duration.
+  /// Set [StoreOptions.defaultTimeout] when constructing the store.
   ///
   /// Examples:
   ///
@@ -1027,12 +1027,12 @@ class Store<St> {
   Future<ReduxAction<St>?> waitActionType(
     Type actionType, {
     bool completeImmediately = false,
-    int? timeoutMillis,
+    Duration? timeout,
   }) async {
     var (_, triggerAction) = await waitActionCondition(
       completeImmediately: completeImmediately,
       completedErrorMessage: "No action of the given type was in progress",
-      timeoutMillis: timeoutMillis,
+      timeout: timeout,
       //
       (actionsInProgress, triggerAction) {
         return !actionsInProgress.any((action) => action.runtimeType == actionType);
@@ -1054,9 +1054,9 @@ class Store<St> {
   /// - If any action of the given types is in progress, the future completes only when
   ///   no action of the given types is in progress anymore.
   ///
-  /// You may also provide a [timeoutMillis], which by default is 10 minutes.
-  /// To disable the timeout, make it -1.
-  /// Set [StoreOptions.defaultTimeoutMillis] when constructing the store.
+  /// You may also provide a [timeout], which by default is 10 minutes.
+  /// To disable the timeout, use a negative Duration.
+  /// Set [StoreOptions.defaultTimeout] when constructing the store.
   ///
   /// Examples:
   ///
@@ -1130,20 +1130,20 @@ class Store<St> {
   Future<void> waitAllActionTypes(
     List<Type> actionTypes, {
     bool completeImmediately = false,
-    int? timeoutMillis,
+    Duration? timeout,
   }) async {
     if (actionTypes.isEmpty) {
       await waitActionCondition(
         completeImmediately: completeImmediately,
         completedErrorMessage: "No actions are in progress",
-        timeoutMillis: timeoutMillis,
+        timeout: timeout,
         (actions, triggerAction) => actions.isEmpty,
       );
     } else {
       await waitActionCondition(
         completeImmediately: completeImmediately,
         completedErrorMessage: "No action of the given types was in progress",
-        timeoutMillis: timeoutMillis,
+        timeout: timeout,
         //
         (actionsInProgress, triggerAction) {
           for (var actionType in actionTypes) {
@@ -1175,9 +1175,9 @@ class Store<St> {
   /// expect(action.status.originalError, isA<UserException>());
   /// ```
   ///
-  /// You may also provide a [timeoutMillis], which by default is 10 minutes.
-  /// To disable the timeout, make it -1.
-  /// Set [StoreOptions.defaultTimeoutMillis] when constructing the store.
+  /// You may also provide a [timeout], which by default is 10 minutes.
+  /// To disable the timeout, use a negative Duration.
+  /// Set [StoreOptions.defaultTimeout] when constructing the store.
   ///
   /// Examples:
   ///
@@ -1247,11 +1247,11 @@ class Store<St> {
   @visibleForTesting
   Future<ReduxAction<St>> waitAnyActionTypeFinishes(
     List<Type> actionTypes, {
-    int? timeoutMillis,
+    Duration? timeout,
   }) async {
     var (_, triggerAction) = await waitActionCondition(
       completedErrorMessage: "Assertion error",
-      timeoutMillis: timeoutMillis,
+      timeout: timeout,
       //
       (actionsInProgress, triggerAction) {
         //
@@ -1354,8 +1354,13 @@ class Store<St> {
   /// ```dart
   /// store.dispatch(MyAction());
   /// ```
-  /// If you pass the [notify] parameter as `false`, widgets will not necessarily rebuild because
-  /// of this action, even if it changes the state.
+  /// If you pass the [notify] parameter as `false`, widgets will not necessarily rebuild
+  /// because of this action, even if it changes the state.
+  ///
+  /// Returns no result. Use [dispatchAndWait] to await completion and get the
+  /// final status, or [dispatchSync] for an explicit synchronous status.
+  /// Sync actions still run immediately. Errors that survive error handling may
+  /// throw synchronously or escape as unhandled async errors, as before.
   ///
   /// Method [dispatch] is of type [Dispatch].
   ///
@@ -1364,10 +1369,10 @@ class Store<St> {
   /// - [dispatchAndWait] which dispatches both sync and async actions, and returns a Future.
   /// - [dispatchAndWaitAll] which dispatches all given actions, and returns a Future.
   /// - [dispatchAll] which dispatches all given actions in parallel.
-  /// - [dispatchAndWaitAllActions] which dispatches an action then waits for all actions to finish.
   ///
-  FutureOr<ActionStatus> dispatch(ReduxAction<St> action, {bool notify = true}) =>
-      _dispatch(action, notify: notify);
+  void dispatch(ReduxAction<St> action, {bool notify = true}) {
+    _dispatch(action, notify: notify);
+  }
 
   /// Dispatches the action, applying its reducer, and possibly changing the store state.
   /// However, if the action is ASYNC, it will throw a [StoreException].
@@ -1387,7 +1392,6 @@ class Store<St> {
   /// - [dispatchAndWait] which dispatches both sync and async actions, and returns a Future.
   /// - [dispatchAndWaitAll] which dispatches all given actions, and returns a Future.
   /// - [dispatchAll] which dispatches all given actions in parallel.
-  /// - [dispatchAndWaitAllActions] which dispatches an action then waits for all actions to finish.
   ///
   ActionStatus dispatchSync(ReduxAction<St> action, {bool notify = true}) {
     if (!action.isSync()) {
@@ -1427,41 +1431,9 @@ class Store<St> {
   /// - [dispatchAndWaitAll] which dispatches all given actions, and returns a Future.
   /// - [dispatchSync] which dispatches sync actions, and throws if the action is async.
   /// - [dispatchAll] which dispatches all given actions in parallel.
-  /// - [dispatchAndWaitAllActions] which dispatches an action then waits for all actions to finish.
   ///
   Future<ActionStatus> dispatchAndWait(ReduxAction<St> action, {bool notify = true}) =>
       Future.value(_dispatch(action, notify: notify));
-
-  /// The [dispatchAndWaitAllActions] should be used in tests only.
-  ///
-  /// It first dispatches the given [action], applying its reducer, and
-  /// possibly changing the store state. The action may be sync or async.
-  /// In both cases, it returns a [Future] that resolves when the action
-  /// finishes.
-  ///
-  /// Then, it waits until ALL current actions in progress finish dispatching.
-  /// In other words, when no other actions are currently in progress.
-  ///
-  /// This dispatch method is meant to be used in tests, not in production,
-  /// as it's very easy to create a deadlock. However, if you do use it in
-  /// production, you may provide a [timeoutMillis], which by default is 10
-  /// minutes. To disable the timeout, make it -1. This timeout only starts
-  /// counting after the given [action] finished dispatching. Note: If you want,
-  /// you can set [StoreOptions.defaultTimeoutMillis] when creating the store.
-  ///
-  /// ```dart
-  /// await store.dispatchAndWaitAllActions(MyAction());
-  /// ```
-  ///
-  Future<ActionStatus> dispatchAndWaitAllActions(
-    ReduxAction<St> action, {
-    bool notify = true,
-    int? timeoutMillis,
-  }) async {
-    var actionStatus = await dispatchAndWait(action, notify: notify);
-    await waitAllActions([], completeImmediately: true, timeoutMillis: timeoutMillis);
-    return actionStatus;
-  }
 
   /// Dispatches all given [actions] in parallel, applying their reducer, and possibly changing
   /// the store state. It returns the same list of [actions], so that you can instantiate them
@@ -1482,7 +1454,6 @@ class Store<St> {
   /// - [dispatchAndWait] which dispatches both sync and async actions, and returns a Future.
   /// - [dispatchAndWaitAll] which dispatches all given actions, and returns a Future.
   /// - [dispatchSync] which dispatches sync actions, and throws if the action is async.
-  /// - [dispatchAndWaitAllActions] which dispatches an action then waits for all actions to finish.
   ///
   List<ReduxAction<St>> dispatchAll(List<ReduxAction<St>> actions, {bool notify = true}) {
     // A sync action may throw synchronously. Keep the first error, so that all actions are
@@ -1540,7 +1511,6 @@ class Store<St> {
   /// - [dispatchAndWait] which dispatches both sync and async actions, and returns a Future.
   /// - [dispatchSync] which dispatches sync actions, and throws if the action is async.
   /// - [dispatchAll] which dispatches all given actions in parallel.
-  /// - [dispatchAndWaitAllActions] which dispatches an action then waits for all actions to finish.
   ///
   Future<List<ReduxAction<St>>> dispatchAndWaitAll(
     List<ReduxAction<St>> actions, {
@@ -2083,7 +2053,7 @@ class Store<St> {
       action._newToken = null;
       return true;
     }
-    final expiry = now.add(Duration(milliseconds: action.freshFor));
+    final expiry = now.add(action.freshFor);
     final token = Object();
     map[action._freshKey] = (expiry, token);
     action._newToken = token;
@@ -2118,7 +2088,7 @@ class Store<St> {
       final expiresAt = locks[lock];
       if (expiresAt != null && expiresAt.isAfter(now)) return true;
     }
-    final expiresAt = now.add(Duration(milliseconds: action.throttle));
+    final expiresAt = now.add(action.throttle);
     locks[lock] = expiresAt;
     action._ownLock = lock;
     action._ownLockExpiresAt = expiresAt;
@@ -2230,7 +2200,7 @@ class Store<St> {
     sequential
         ._cannot_combine_mixins_UnlimitedRetryCheckInternet_Debounce_OptimisticSync_OptimisticSyncWithPush_ServerPush_Sequential();
     // Reserve synchronously, before any user hook or await, to keep dispatch order.
-    final key = sequential.sequentialKeyParams();
+    final key = sequential.computeSequentialKey();
     final queue = internalMixinProps.sequentialQueueMap.putIfAbsent(key, () => []);
     final completer = Completer<bool>();
     final mustWait = queue.isNotEmpty;
@@ -2569,7 +2539,7 @@ class Store<St> {
     var run = (map[lock] ?? 0) + 1;
     if (run > Debounce._SAFE_INTEGER) run = 0;
     map[lock] = run;
-    await Future.delayed(Duration(milliseconds: action.debounce));
+    await Future.delayed(action.debounce);
     if (map[lock] != run) return null;
     map.remove(lock);
     return reduce();
@@ -2918,24 +2888,6 @@ class Store<St> {
       );
     });
   }
-}
-
-/// Configures collection comparison in [StoreOptions.collectionEquality].
-/// Defaults to [CompareBy.byEquals], using each selected value's own `==`.
-enum CompareBy {
-  /// The default. Use the selected value's own `==`. Ordinary Dart collections normally
-  /// compare by object identity. FIC collections respect their own equality
-  /// configuration, including `isDeepEquals`.
-  byEquals,
-
-  /// Recursively compare ordinary collections; use FIC's item comparison methods.
-  /// Recursion stops at FIC collections, without traversing their nested items.
-  /// Note: FIC are immutable collections from the fast_immutable_collections package.
-  byDeepEquals,
-
-  /// Use object identity, also accepting FIC's `same` internal identity comparison.
-  /// Note: FIC are immutable collections from the fast_immutable_collections package.
-  byIdentity,
 }
 
 @immutable

@@ -12,8 +12,8 @@ import 'package:material_ui/material_ui.dart';
 
 late Store<AppState> store;
 
-/// This example is meant to demonstrate the use of "events" (of type [Event] or
-/// [Evt]) to change a controller state, or perform any other one-time operation.
+/// This example demonstrates events of type [Evt] to change a controller state,
+/// or perform any other one-time operation.
 ///
 /// It shows a text-field, and two buttons.
 /// When the first button is tapped, an async process downloads
@@ -34,8 +34,8 @@ void main() {
 class AppState {
   final int counter;
   final bool waiting;
-  final Event clearTextEvt;
-  final Event<String> changeTextEvt;
+  final Evt clearTextEvt;
+  final Evt<String> changeTextEvt;
 
   AppState({
     required this.counter,
@@ -47,8 +47,8 @@ class AppState {
   AppState copy({
     int? counter,
     bool? waiting,
-    Event? clearTextEvt,
-    Event<String>? changeTextEvt,
+    Evt? clearTextEvt,
+    Evt<String>? changeTextEvt,
   }) =>
       AppState(
         counter: counter ?? this.counter,
@@ -60,8 +60,8 @@ class AppState {
   static AppState initialState() => AppState(
         counter: 1,
         waiting: false,
-        clearTextEvt: Event.spent(),
-        changeTextEvt: Event<String>.spent(),
+        clearTextEvt: Evt.spent(),
+        changeTextEvt: Evt<String>.spent(),
       );
 
   @override
@@ -91,7 +91,7 @@ class MyApp extends StatelessWidget {
 /// This action orders the text-controller to clear.
 class ClearTextAction extends ReduxAction<AppState> {
   @override
-  AppState reduce() => state.copy(clearTextEvt: Event());
+  AppState reduce() => state.copy(clearTextEvt: Evt());
 }
 
 /// Actions that extend [BarrierAction] show a modal barrier while their async processes run.
@@ -127,7 +127,7 @@ class ChangeTextAction extends BarrierAction {
 
     return state.copy(
       counter: state.counter + 1,
-      changeTextEvt: Event<String>(newText),
+      changeTextEvt: Evt<String>(newText),
     );
   }
 }
@@ -153,18 +153,18 @@ class _MyHomePageState extends State<MyHomePage> {
     //
     var waiting = context.select((state) => state.waiting);
 
-    // Event that tells the controller to clear its text.
+    // Evt that tells the controller to clear its text.
     var clearText = context.event((state) => state.clearTextEvt);
     if (clearText) controller.clear();
 
-    // Event that tells the controller to change its text.
+    // Evt that tells the controller to change its text.
     var newText = context.event((state) => state.changeTextEvt);
     if (newText != null) controller.text = newText;
 
     return Stack(
       children: [
         Scaffold(
-          appBar: AppBar(title: const Text('Event Example')),
+          appBar: AppBar(title: const Text('Evt Example')),
           body: Center(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,

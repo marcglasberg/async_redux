@@ -22,7 +22,7 @@ void main() {
 
         Object? thrown;
         try {
-          await store.dispatch(action);
+          await store.dispatchAndWait(action);
         } catch (error) {
           thrown = error;
         }

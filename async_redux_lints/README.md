@@ -146,7 +146,7 @@ package, and the files whose names end with `_test.dart`.
 - [`context_in_dispose`](#context_in_dispose) error
 - [`context_in_selector`](#context_in_selector) error
 - [`select_outside_build`](#select_outside_build) error
-- [`select_collection_literal`](#select_collection_literal) warning
+- [`select_collection_literal`](#select_collection_literal) error
 - [`copy_missing_field`](#copy_missing_field) warning
 - [`state_class_must_be_immutable`](#state_class_must_be_immutable) warning
 - [`missing_state_class`](#missing_state_class) warning
@@ -172,7 +172,7 @@ package, and the files whose names end with `_test.dart`.
 - [`sequential_after_super_not_in_finally`](#sequential_after_super_not_in_finally) info
 - [`polling_action_restarts_polling`](#polling_action_restarts_polling) warning
 - [`server_push_associated_action`](#server_push_associated_action) error
-- [`prefer_immutable_collections`](#prefer_immutable_collections) info
+- [`prefer_immutable_collections`](#prefer_immutable_collections) error
 - [`non_state_object_in_state`](#non_state_object_in_state) warning
 - [`missing_initial_state`](#missing_initial_state) info
 - [`event_name_suffix`](#event_name_suffix) info
@@ -671,40 +671,61 @@ Quick fixes:
 
 ### select_collection_literal
 
-A warning when an AsyncRedux `context.select` or `context.getSelect` closure returns
-a fresh List, Set, or Map literal. These compare by identity under both the default
-`CompareBy.byEquals` and `CompareBy.byIdentity`, so unrelated state updates can
-rebuild the widget even when the selected fields are unchanged.
+An error, enabled by default, when an AsyncRedux `context.select` or
+`context.getSelect` returns a Dart List, Set, or Map. The rule keeps its
+original name but checks static types, including existing variables, constructors,
+constant collections, `.toList()`, `.toSet()`, and typed selector tear-offs.
+The rule also rejects a fresh SDK lazy iterable when it can establish which
+implementation will run. It checks `where`, `whereType`, `map`, and `expand` on
+list/set literals, supported SDK List/Set factories, directly constructed instances
+using a generative constructor with an inherited SDK method, and chains of these
+known lazy operations. It also checks `Iterable.withIterator` and
+`Iterable.generate` with a positive integer literal count.
+
+It does not infer the runtime class from an Iterable/List/Set-typed field or
+parameter. Such values can hold objects with custom overrides. Custom factories,
+casts that hide the receiver's implementation, unknown helper calls, selector
+tear-offs returning Iterable, and already stored iterables are left alone.
+A custom override is not reported just because its method is called `where`.
+No SDK internal class names or `runtimeType.toString()` checks are used.
 
 ```dart
-context.select((st) => [st.name, st.counter]); // Warning: List
-context.select((st) => {st.name, st.counter}); // Warning: Set
-context.select((st) => {'name': st.name});     // Warning: Map
-context.select((st) => (st.name, st.counter)); // OK: record
+context.select((st) => [st.name, st.counter]);      // Error: List
+context.select((st) => st.users.toList());         // Error: List
+context.select((st) => st.users.where(isActive));  // Not reported: unknown receiver
+context.select((st) => [st.counter].where((n) => n > 0)); // Error: known lazy result
+context.select((st) => [st.name, st.counter].lock); // OK: IList
+context.select((st) => st.users.where(isActive).toIList()); // OK: IList
+context.select((st) => (st.name, st.counter));      // OK: record
 ```
 
-Use a record when grouping fields. There is no automatic fix: changing a collection
-to a record also changes its type and how callers use it. Record fields use their
-own `==`; a newly created List inside a record can still compare different.
+Only the immediate result is checked. The rule does not inspect object fields,
+record components, or collection elements. Expressions like `[st.name].length`
+are fine. It checks arrow bodies, block returns, conditional, switch, cast, and
+null-coalescing results. List/Set/Map values hidden behind `dynamic` or `Object`
+may only be caught by the runtime check. There is no automatic fix: changing the collection
+can also require changes to its consumers.
 
-The rule checks arrow bodies and block returns, including conditional, switch, and
-null-coalescing results. It skips constant literals and literals used only inside
-another computation, such as `[st.name].length`. It does not follow selector
-tear-offs or local variables, and does not currently report collection constructors
-or methods such as `List.of`, `toList`, and `toSet`. Those can also create a fresh
-collection on every check and deserve the same care.
+AsyncRedux rejects List, Set, and Map at runtime by default. To opt out, set
+`StoreOptions(forbidDartCollections: false)` and disable this rule yourself:
 
-The rule cannot determine the store's runtime equality policy. If you intentionally
-configured `StoreOptions(collectionEquality: CompareBy.byDeepEquals)`, suppress
-the warning for that selector:
-
-```dart
-// ignore: async_redux_lints/select_collection_literal
-context.select((st) => [st.name, st.counter]);
+```yaml
+plugins:
+  async_redux_lints:
+    version: ^1.2.0
+    diagnostics:
+      select_collection_literal: false
+      prefer_immutable_collections: false
 ```
 
-Like the other context rules, it recognizes AsyncRedux context extensions and skips
-unrelated methods named `select`.
+Returning a fresh lazy iterable does not schedule rebuilds continuously or on every
+screen refresh. It defeats equality-based filtering when the selector is evaluated
+again after store notifications, even when its elements are unchanged. Convert the
+result with `.toIList()` to compare contents. Runtime accepts Iterable values;
+`forbidDartCollections` only controls List, Set, and Map.
+
+The linter does not infer store options. Like the other context rules, it recognizes
+AsyncRedux context extensions and skips unrelated methods named `select`.
 
 ---
 
@@ -1311,21 +1332,29 @@ forever:
 
 ```dart
 class Parent extends AppAction with Sequential {
+  Object computeSequentialKey() => 'shared';
+
   Future<AppState?> reduce() async {
-    await dispatchAndWait(Child()); // Error: Child also uses Sequential
+    await dispatchAndWait(Child()); // Error: Child explicitly shares this queue
     dispatch(Child());              // OK: Child runs after Parent finishes
     return null;
   }
 }
 
-class Child extends AppAction with Sequential { ... }
+class Child extends AppAction with Sequential {
+  Object computeSequentialKey() => 'shared';
+  ...
+}
 ```
 
 This checks waits with `dispatchAndWait`, `dispatchAndWaitAll`, `waitActionType`,
 `waitAllActionTypes` and `waitAllActions`, that are awaited or returned, in the
-action's own methods. Two actions use the same queue when neither overrides
-`sequentialKeyParams`, when both return the same constant, or when both return
-`runtimeType` and are of the same type. Keys that depend on fields are not checked.
+action's own methods. By default, the queue key combines the action type with
+`sequentialKeyParams()`. Different types have separate queues even with equal
+parameters. Equal complete `computeSequentialKey()` overrides can explicitly share
+one queue across types. Only statically known keys are compared; field-dependent
+keys are not checked. Older AsyncRedux versions without `computeSequentialKey`
+retain their direct `sequentialKeyParams` behavior.
 
 Quick fix: use `dispatch` or `dispatchAll` instead, without waiting. It's only
 offered when the result isn't used.
@@ -1420,7 +1449,8 @@ class PushLike extends AppAction with ServerPush {
 
 ### prefer_immutable_collections
 
-An info for a field of type `List`, `Set` or `Map` in a class that holds state. The
+An error, enabled by default, for a field of type `List`, `Set` or `Map` in a class
+that holds state. The
 AsyncRedux docs recommend `IList`, `ISet` and `IMap` of package
 [fast_immutable_collections](https://pub.dev/packages/fast_immutable_collections),
 which can't be changed after they're created:
@@ -1428,7 +1458,7 @@ which can't be changed after they're created:
 ```dart
 @stateClass
 class AppState {
-  final List<User> users;  // Info
+  final List<User> users;  // Error
   final IList<User> users; // OK
   ...
 }
@@ -2157,7 +2187,7 @@ class LoadUserCart extends AppAction with NonReentrant {
 | `Fresh`                                    | `freshKeyParams`          |
 | `Throttle`, `Debounce`                     | `lockBuilder`             |
 | `Polling`                                  | `pollingKeyParams`        |
-| `Sequential`                               | `sequentialKeyParams`     |
+| `Sequential`                               | `sequentialKeyParams` or `computeSequentialKey` |
 | `OptimisticSync`, `OptimisticSyncWithPush` | `optimisticSyncKeyParams` |
 
 Overriding the `compute...Key` method of the mixin also counts. Fields that override a

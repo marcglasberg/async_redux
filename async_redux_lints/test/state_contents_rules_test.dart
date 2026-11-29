@@ -412,7 +412,7 @@ class MyState {
         'textController;',
         length: 14,
         messageContainsAll: ["'TextEditingController'"],
-        correctionContains: "'Event'",
+        correctionContains: "'Evt'",
       ),
       lintAt(code, 'scrollController;', length: 16),
       lintAt(code, 'animationController;', length: 19),

@@ -121,7 +121,7 @@ void main() {
       expect(widget.name, 'AllMethods');
       expect(widget.nameFromRead, 'AllMethods');
       expect(widget.nameFromSelect, 'AllMethods');
-      expect(widget.nameFromEvent, null); // Event is spent
+      expect(widget.nameFromEvent, null); // Evt is spent
 
       // Dispatch action with event
       await store.dispatchAndWait(ChangeNameWithEvent('UpdatedWithEvent'));
@@ -234,18 +234,18 @@ void main() {
 class AppState {
   final String name;
   final int age;
-  final Event<String> nameChangedEvt;
+  final Evt<String> nameChangedEvt;
 
   AppState({
     required this.name,
     required this.age,
-    Event<String>? nameChangedEvt,
-  }) : nameChangedEvt = nameChangedEvt ?? Event<String>.spent();
+    Evt<String>? nameChangedEvt,
+  }) : nameChangedEvt = nameChangedEvt ?? Evt<String>.spent();
 
   AppState copy({
     String? name,
     int? age,
-    Event<String>? nameChangedEvt,
+    Evt<String>? nameChangedEvt,
   }) =>
       AppState(
         name: name ?? this.name,
@@ -327,7 +327,7 @@ class ChangeNameWithEvent extends ReduxAction<AppState> {
   @override
   AppState reduce() => state.copy(
         name: newName,
-        nameChangedEvt: Event<String>(newName),
+        nameChangedEvt: Evt<String>(newName),
       );
 }
 

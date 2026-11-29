@@ -1,6 +1,6 @@
 ---
 name: asyncredux-events
-description: Send one-time effects from AsyncRedux actions to Flutter widgets using Event, Evt, and context.event.
+description: Send one-time effects from AsyncRedux actions to Flutter widgets using Evt, and context.event.
 ---
 
 # Deliver one-time widget events
@@ -26,7 +26,7 @@ Then handle it with an explicit `== true` check. This example shows a screen-spe
 state type. In an app, add the field and helper to the existing app state and extension.
 
 ```dart
-import 'package:async_redux/async_redux.dart' hide Event;
+import 'package:async_redux/async_redux.dart';
 import 'package:material_ui/material_ui.dart';
 
 class EditorState {

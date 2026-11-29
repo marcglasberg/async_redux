@@ -12,8 +12,7 @@ import '../names.dart';
 import '../package_files.dart';
 import '../redux_types.dart';
 
-/// Returns true if [type] is the `Event` class of package `async_redux` (also
-/// available as `Evt`), or a subclass of it.
+/// Recognizes `Evt` and the legacy `Event` class, including subclasses.
 ///
 /// Called for every field, so it uses the supertypes of the element, which the
 /// analyzer caches, and not the ones of the type, which it creates on each call.
@@ -23,7 +22,7 @@ bool isEventType(DartType? type) =>
         type.element.allSupertypes.any((supertype) => _isEventClass(supertype.element)));
 
 bool _isEventClass(InterfaceElement element) =>
-    element.name == 'Event' && isFromAsyncRedux(element);
+    (element.name == 'Evt' || element.name == 'Event') && isFromAsyncRedux(element);
 
 /// Returns true if [node] creates an event that is not spent, like `Evt()`,
 /// `Evt('text')` or `Event<int>(42)`. Returns false for `Evt.spent()`.
@@ -31,7 +30,8 @@ bool isNotSpentEventCreation(InstanceCreationExpression node) {
   var constructor = node.constructorName.element?.baseElement;
   return constructor != null &&
       constructor.name == 'new' &&
-      constructor.enclosingElement.name == 'Event' &&
+      (constructor.enclosingElement.name == 'Evt' ||
+          constructor.enclosingElement.name == 'Event') &&
       isFromAsyncRedux(constructor);
 }
 

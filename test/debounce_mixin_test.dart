@@ -141,7 +141,7 @@ class AppState {
 // An action that uses the Debounce mixin to increment the state.
 class DebounceAction extends ReduxAction<AppState> with Debounce {
   @override
-  int debounce = 100;
+  Duration debounce = const Duration(milliseconds: 100);
 
   @override
   AppState reduce() {
@@ -152,7 +152,7 @@ class DebounceAction extends ReduxAction<AppState> with Debounce {
 // Two actions that override lockBuilder to return the same lock.
 class DebounceAction1 extends ReduxAction<AppState> with Debounce {
   @override
-  int debounce = 100;
+  Duration debounce = const Duration(milliseconds: 100);
 
   @override
   AppState reduce() {
@@ -162,7 +162,7 @@ class DebounceAction1 extends ReduxAction<AppState> with Debounce {
 
 class DebounceAction2 extends ReduxAction<AppState> with Debounce {
   @override
-  int debounce = 100;
+  Duration debounce = const Duration(milliseconds: 100);
 
   @override
   AppState reduce() {
@@ -173,7 +173,7 @@ class DebounceAction2 extends ReduxAction<AppState> with Debounce {
 // Two actions with default lock (their runtime types differ).
 class DebounceActionA extends ReduxAction<AppState> with Debounce {
   @override
-  int debounce = 200;
+  Duration debounce = const Duration(milliseconds: 200);
 
   @override
   AppState reduce() {
@@ -183,7 +183,7 @@ class DebounceActionA extends ReduxAction<AppState> with Debounce {
 
 class DebounceActionB extends ReduxAction<AppState> with Debounce {
   @override
-  int debounce = 200;
+  Duration debounce = const Duration(milliseconds: 200);
 
   @override
   AppState reduce() {
@@ -196,7 +196,7 @@ class DebounceActionB extends ReduxAction<AppState> with Debounce {
 // An action that uses the Debounce mixin to increment the state.
 class DebounceActionAsync extends ReduxAction<AppState> with Debounce {
   @override
-  int debounce = 100;
+  Duration debounce = const Duration(milliseconds: 100);
 
   @override
   Future<AppState> reduce() async {
@@ -208,7 +208,7 @@ class DebounceActionAsync extends ReduxAction<AppState> with Debounce {
 // Two actions that override lockBuilder to return the same lock.
 class DebounceAction1Async extends ReduxAction<AppState> with Debounce {
   @override
-  int debounce = 100;
+  Duration debounce = const Duration(milliseconds: 100);
 
   @override
   Future<AppState> reduce() async {
@@ -219,7 +219,7 @@ class DebounceAction1Async extends ReduxAction<AppState> with Debounce {
 
 class DebounceAction2Async extends ReduxAction<AppState> with Debounce {
   @override
-  int debounce = 100;
+  Duration debounce = const Duration(milliseconds: 100);
 
   @override
   Future<AppState> reduce() async {
@@ -231,7 +231,7 @@ class DebounceAction2Async extends ReduxAction<AppState> with Debounce {
 // Two actions with default lock (their runtime types differ).
 class DebounceActionAAsync extends ReduxAction<AppState> with Debounce {
   @override
-  int debounce = 200;
+  Duration debounce = const Duration(milliseconds: 200);
 
   @override
   Future<AppState> reduce() async {
@@ -242,7 +242,7 @@ class DebounceActionAAsync extends ReduxAction<AppState> with Debounce {
 
 class DebounceActionBAsync extends ReduxAction<AppState> with Debounce {
   @override
-  int debounce = 200;
+  Duration debounce = const Duration(milliseconds: 200);
 
   @override
   Future<AppState> reduce() async {

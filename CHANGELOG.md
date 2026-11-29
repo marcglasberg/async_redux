@@ -3,6 +3,49 @@ the <a href="https://github.com/marcglasberg/SameAppDifferentTech/blob/main/Mobi
 AsyncRedux App Example GitHub Repo</a> for a full-fledged example app
 showcasing the fundamentals and best practices._
 
+## 31.0.0-dev.1
+
+* **Breaking — Sequential:** The default queue key is now
+  `(runtimeType, sequentialKeyParams())`, computed by the new
+  `computeSequentialKey()`. Different action types no longer share a queue by
+  default, even if they return equal parameters. `sequentialKeyParams()` still
+  defaults to null and is the usual customization point within one action type.
+  To preserve cross-type sharing, override `computeSequentialKey()` in each
+  participating type with the same complete key (or one common constant for a
+  single queue). Queue sharing remains scoped to each store. Updated
+  `sequential_deadlock` and `missing_key_params` lint checks for this API.
+* Clarified the key APIs of NonReentrant, OptimisticCommand, Fresh, Polling,
+  OptimisticSync, OptimisticSyncWithPush, ServerPush, and Sequential: use key
+  parameters for normal customization; overriding the complete key also replaces
+  the automatic type component. ServerPush uses its associated action's type.
+
+* **Breaking:** Removed `dispatchAndWaitAllActions`. In tests, use
+  `dispatchAndWait(action)` followed by
+  `waitAllActions([], completeImmediately: true, timeout: timeout)`.
+* **Breaking:** Removed `CompareBy` and `StoreOptions.collectionEquality`.
+  Selectors always compare with the selected value's own `==`.
+  `StoreOptions.forbidDartCollections` defaults to true: selectors reject immediate
+  Dart List, Set, and Map results, suggesting IList, ISet, or IMap from
+  fast_immutable_collections. Other Iterables are allowed. No nested inspection
+  or iteration is performed. Set the option to false to allow Dart collections.
+* `prefer_immutable_collections` and `select_collection_literal` are errors enabled
+  by default. The selector rule also detects nonliteral List, Set, and Map results,
+  while accepting FIC conversions such as `[a, b].lock`. It also rejects provably
+  fresh SDK lazy results, without reporting ambiguous receivers or custom overrides.
+  This extra check is static only; runtime still permits other Iterables.
+
+* **Breaking:** `dispatch` now returns `void` in stores, actions and widget
+  extensions. Use `dispatchAndWait` for `Future<ActionStatus>` or `dispatchSync`
+  for a synchronous `ActionStatus`. Execution timing and error handling are unchanged.
+
+* **Breaking:** Action mixins now use `Duration` for `throttle`, `debounce`, and
+  `freshFor`. Wait methods use `Duration? timeout` instead of `timeoutMillis`, and
+  `StoreOptions.defaultTimeout` replaces `defaultTimeoutMillis`. Defaults are
+  unchanged; a negative duration still disables wait timeouts.
+* **Breaking:** `Evt` is now the event class. Removed the `Event` name,
+  `EventMultiple`, `MappedEvent`, and the `from` and `map` event factories.
+  Replace `Event` with `Evt`; consume events directly and transform their values.
+
 ## 31.0.0-dev.0
 
 * **Breaking:** Use the new `options` param in `Store(options: StoreOptions(...))`

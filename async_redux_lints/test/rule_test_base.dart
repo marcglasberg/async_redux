@@ -41,7 +41,7 @@ class Store<St> {
   void setProp(Object? key, Object? value) {}
   void disposeProp(Object? keyToDispose) {}
   ActionStatus dispatchSync(ReduxAction<St> action, {bool notify = true}) => throw 0;
-  FutureOr<ActionStatus> dispatch(ReduxAction<St> action, {bool notify = true}) => throw 0;
+  void dispatch(ReduxAction<St> action, {bool notify = true}) => throw 0;
   bool isWaiting(Object actionOrTypeOrList) => throw 0;
   bool isFailed(Object actionOrTypeOrList) => throw 0;
   UserException? exceptionFor(Object actionTypeOrList) => throw 0;
@@ -75,7 +75,7 @@ abstract class ReduxAction<St> {
   St get state => throw 0;
   St get initialState => throw 0;
   ActionStatus Function(ReduxAction<St> action, {bool notify}) get dispatchSync => throw 0;
-  FutureOr<ActionStatus> Function(ReduxAction<St> action, {bool notify}) get dispatch =>
+  void Function(ReduxAction<St> action, {bool notify}) get dispatch =>
       throw 0;
   Future<ActionStatus> Function(ReduxAction<St> action, {bool notify})
       get dispatchAndWait => throw 0;
@@ -168,6 +168,7 @@ mixin Polling<St> on ReduxAction<St> {
 
 mixin Sequential<St> on ReduxAction<St> {
   Object? sequentialKeyParams() => null;
+  Object computeSequentialKey() => (runtimeType, sequentialKeyParams());
 }
 
 class UserExceptionAction<St> extends ReduxAction<St> {

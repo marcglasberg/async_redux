@@ -73,12 +73,14 @@ Future<Object?> _register(
   Store<int> store,
   _Conditions conditions,
   bool stateCondition,
-  int timeoutMillis,
+  int timeout,
 ) async {
   if (stateCondition) {
-    return store.waitCondition(conditions.state, timeoutMillis: timeoutMillis);
+    return store.waitCondition(conditions.state,
+        timeout: Duration(milliseconds: timeout));
   }
-  return store.waitActionCondition(conditions.action, timeoutMillis: timeoutMillis);
+  return store.waitActionCondition(conditions.action,
+      timeout: Duration(milliseconds: timeout));
 }
 
 class _Conditions {

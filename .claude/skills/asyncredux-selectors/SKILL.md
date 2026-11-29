@@ -16,19 +16,34 @@ cache outside the selector invocation and return immutable results.
 
 ```dart
 import 'package:async_redux/async_redux.dart';
+import 'package:fast_immutable_collections/fast_immutable_collections.dart';
 
 final _filterNames = cache1state_1param(
-  (List<String> names) => (String prefix) =>
-      List<String>.unmodifiable(names.where((name) => name.startsWith(prefix))),
+  (IList<String> names) => (String prefix) =>
+      names.where((name) => name.startsWith(prefix)).toIList(),
 );
 
-List<String> namesStartingWith(List<String> names, String prefix) =>
+IList<String> namesStartingWith(IList<String> names, String prefix) =>
     _filterNames(names)(prefix);
 ```
 
 Pass an immutable list that retains its identity while unchanged. For a widget that
 renders the result, call the selector inside `context.select` with the list from the
 state argument.
+
+Selectors compare results with their own `==`. By default, returning a Dart List,
+Set, or Map throws; use IList, ISet, or IMap instead, or a record for several fields.
+`[st.name, st.counter].lock` is valid. Only the direct result is checked: objects,
+record fields, and collection elements are not inspected. Other Iterable types are
+allowed, but a fresh lazy iterable normally compares by identity. Convert it to a
+FIC collection when content equality is needed. The `select_collection_literal`
+lint rejects provably fresh SDK lazy results too. It leaves ambiguous receivers
+and custom overrides alone. Fresh results cause extra rebuilds on selector
+reevaluation after store notifications, not automatically on every display frame.
+
+`StoreOptions(forbidDartCollections: false)` allows ordinary collections without
+changing equality. Disable `select_collection_literal` and, for state fields,
+`prefer_immutable_collections` separately if opting out.
 
 ## References
 

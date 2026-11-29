@@ -15,11 +15,11 @@ void main() {
       .run((_) async {
     //
     var store = Store<AppState>(initialState: AppState(0));
-    await store.dispatch(ThrottleAction());
+    await store.dispatchAndWait(ThrottleAction());
     expect(store.state.count, 1);
 
     // Dispatch again immediately. This dispatch should be aborted.
-    await store.dispatch(ThrottleAction());
+    await store.dispatchAndWait(ThrottleAction());
     expect(store.state.count, 1);
   });
 
@@ -32,12 +32,12 @@ void main() {
       .run((_) async {
     //
     var store = Store<AppState>(initialState: AppState(0));
-    await store.dispatch(ThrottleAction());
+    await store.dispatchAndWait(ThrottleAction());
     expect(store.state.count, 1);
 
     // Wait for a bit more than the default throttle (400 ms).
     await Future.delayed(const Duration(milliseconds: 400));
-    await store.dispatch(ThrottleAction());
+    await store.dispatchAndWait(ThrottleAction());
     expect(store.state.count, 2);
   });
 
@@ -50,11 +50,11 @@ void main() {
       .run((_) async {
     //
     var store = Store<AppState>(initialState: AppState(0));
-    await store.dispatch(ThrottleAction1());
+    await store.dispatchAndWait(ThrottleAction1());
     expect(store.state.count, 1);
 
     // ThrottleAction2 uses the same lock as ThrottleAction1.
-    await store.dispatch(ThrottleAction2());
+    await store.dispatchAndWait(ThrottleAction2());
     expect(store.state.count, 1);
   });
 
@@ -68,11 +68,11 @@ void main() {
       .run((_) async {
     //
     var store = Store<AppState>(initialState: AppState(0));
-    await store.dispatch(ThrottleAction1());
+    await store.dispatchAndWait(ThrottleAction1());
     expect(store.state.count, 1);
 
     await Future.delayed(const Duration(milliseconds: 400));
-    await store.dispatch(ThrottleAction2());
+    await store.dispatchAndWait(ThrottleAction2());
     expect(store.state.count, 2);
   });
 
@@ -85,10 +85,10 @@ void main() {
       .run((_) async {
     //
     var store = Store<AppState>(initialState: AppState(0));
-    await store.dispatch(ThrottleActionA());
+    await store.dispatchAndWait(ThrottleActionA());
     expect(store.state.count, 1);
 
-    await store.dispatch(ThrottleActionB());
+    await store.dispatchAndWait(ThrottleActionB());
     expect(store.state.count, 2);
   });
 
@@ -184,7 +184,7 @@ class AppState {
 // An action that uses the Throttle mixin to increment the state.
 class ThrottleAction extends ReduxAction<AppState> with Throttle {
   @override
-  int throttle = 300;
+  Duration throttle = const Duration(milliseconds: 300);
 
   @override
   AppState reduce() {
@@ -195,7 +195,7 @@ class ThrottleAction extends ReduxAction<AppState> with Throttle {
 // Two actions that override lockBuilder to return the same lock.
 class ThrottleAction1 extends ReduxAction<AppState> with Throttle {
   @override
-  int throttle = 300;
+  Duration throttle = const Duration(milliseconds: 300);
 
   @override
   Object? lockBuilder() => 'sharedLock';
@@ -208,7 +208,7 @@ class ThrottleAction1 extends ReduxAction<AppState> with Throttle {
 
 class ThrottleAction2 extends ReduxAction<AppState> with Throttle {
   @override
-  int throttle = 300;
+  Duration throttle = const Duration(milliseconds: 300);
 
   @override
   Object? lockBuilder() => 'sharedLock';
@@ -222,7 +222,7 @@ class ThrottleAction2 extends ReduxAction<AppState> with Throttle {
 // Two actions with default lock (their runtime types differ).
 class ThrottleActionA extends ReduxAction<AppState> with Throttle {
   @override
-  int throttle = 300;
+  Duration throttle = const Duration(milliseconds: 300);
 
   @override
   AppState reduce() {
@@ -232,7 +232,7 @@ class ThrottleActionA extends ReduxAction<AppState> with Throttle {
 
 class ThrottleActionB extends ReduxAction<AppState> with Throttle {
   @override
-  int throttle = 300;
+  Duration throttle = const Duration(milliseconds: 300);
 
   @override
   AppState reduce() {
@@ -249,7 +249,7 @@ class SlowFailingAction extends ReduxAction<AppState> with Throttle {
   SlowFailingAction(this.completer, {required this.fail, this.force = false});
 
   @override
-  int throttle = 100;
+  Duration throttle = const Duration(milliseconds: 100);
 
   @override
   bool removeLockOnError = true;

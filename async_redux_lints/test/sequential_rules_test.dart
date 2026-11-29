@@ -7,6 +7,7 @@ import 'rule_test_base.dart';
 void main() {
   defineReflectiveSuite(() {
     defineReflectiveTests(SequentialDeadlockTest);
+    defineReflectiveTests(LegacySequentialDeadlockTest);
     defineReflectiveTests(SequentialBeforeSuperNotFirstTest);
     defineReflectiveTests(SequentialAfterSuperNotInFinallyTest);
     defineReflectiveTests(StoreSequentialBeforeTest);
@@ -22,8 +23,116 @@ class SequentialDeadlockTest extends AsyncReduxRuleTest {
     super.setUp();
   }
 
+  Future<void> test_defaultDifferentTypes_isValid() async {
+    await assertNoDiagnostics('''$header
+class Child extends ReduxAction<AppState> with Sequential {
+  @override
+  AppState? reduce() => null;
+}
+class Parent extends ReduxAction<AppState> with Sequential {
+  @override
+  Future<AppState?> reduce() async {
+    await dispatchAndWait(Child());
+    return null;
+  }
+}
+''');
+  }
+
+  Future<void> test_defaultSameType_deadlocks() async {
+    var code = '''$header
+class Parent extends ReduxAction<AppState> with Sequential {
+  @override
+  Future<AppState?> reduce() async {
+    await dispatchAndWait(Parent());
+    return null;
+  }
+}
+''';
+    await assertDiagnostics(code, [lintAt(code, 'Parent()')]);
+  }
+
+  Future<void> test_equalParametersDifferentTypes_isValid() async {
+    await assertNoDiagnostics('''$header
+abstract class AppAction extends ReduxAction<AppState> with Sequential {
+  @override
+  Object? sequentialKeyParams() => ('users', 42);
+}
+class Child extends AppAction {
+  @override
+  AppState? reduce() => null;
+}
+class Parent extends AppAction {
+  @override
+  Future<AppState?> reduce() async {
+    await dispatchAndWait(Child());
+    return null;
+  }
+}
+''');
+  }
+
+  Future<void> test_constantParametersSameType_deadlocks() async {
+    var code = '''$header
+class Parent extends ReduxAction<AppState> with Sequential {
+  @override
+  Object? sequentialKeyParams() => 'users';
+  @override
+  Future<AppState?> reduce() async {
+    await dispatchAndWait(Parent());
+    return null;
+  }
+}
+''';
+    await assertDiagnostics(code, [lintAt(code, 'Parent()')]);
+  }
+
+  Future<void> test_unknownParametersSameType_isValid() async {
+    await assertNoDiagnostics('''$header
+class Parent extends ReduxAction<AppState> with Sequential {
+  Parent(this.id);
+  final int id;
+  @override
+  Object? sequentialKeyParams() => id;
+  @override
+  Future<AppState?> reduce() async {
+    await dispatchAndWait(Parent(id + 1));
+    return null;
+  }
+}
+''');
+  }
+
+  Future<void> test_completeKeyIgnoresDifferentParameters() async {
+    var code = '''$header
+class Child extends ReduxAction<AppState> with Sequential {
+  @override
+  Object? sequentialKeyParams() => 'child';
+  @override
+  Object computeSequentialKey() => ('shared', 42);
+  @override
+  AppState? reduce() => null;
+}
+class Parent extends ReduxAction<AppState> with Sequential {
+  @override
+  Object? sequentialKeyParams() => 'parent';
+  @override
+  Object computeSequentialKey() => ('shared', 42);
+  @override
+  Future<AppState?> reduce() async {
+    await dispatchAndWait(Child());
+    return null;
+  }
+}
+''';
+    await assertDiagnostics(code, [lintAt(code, 'Child()')]);
+  }
+
   static const _child = '''
 class Child extends ReduxAction<AppState> with Sequential {
+  @override
+  Object computeSequentialKey() => 'shared';
+
   @override
   AppState? reduce() => null;
 }
@@ -32,6 +141,9 @@ class Child extends ReduxAction<AppState> with Sequential {
   Future<void> test_dispatchAndWait() async {
     var code = '''$header$_child
 class Parent extends ReduxAction<AppState> with Sequential {
+  @override
+  Object computeSequentialKey() => 'shared';
+
   @override
   Future<AppState?> reduce() async {
     await dispatchAndWait(Child());
@@ -57,6 +169,9 @@ class Parent extends ReduxAction<AppState> with Sequential {
     var code = '''$header$_child
 class Parent extends ReduxAction<AppState> with Sequential {
   @override
+  Object computeSequentialKey() => 'shared';
+
+  @override
   Future<AppState?> reduce() async {
     await store.dispatchAndWait(Child());
     return null;
@@ -75,6 +190,9 @@ class Other extends ReduxAction<AppState> {
 
 class Parent extends ReduxAction<AppState> with Sequential {
   @override
+  Object computeSequentialKey() => 'shared';
+
+  @override
   Future<AppState?> reduce() async {
     await dispatchAndWaitAll([Other(), Child()]);
     return null;
@@ -89,6 +207,9 @@ class Parent extends ReduxAction<AppState> with Sequential {
   Future<void> test_waitActionType() async {
     var code = '''$header$_child
 class Parent extends ReduxAction<AppState> with Sequential {
+  @override
+  Object computeSequentialKey() => 'shared';
+
   @override
   Future<AppState?> reduce() async {
     await waitActionType(Child);
@@ -111,6 +232,9 @@ class Parent extends ReduxAction<AppState> with Sequential {
     var code = '''$header$_child
 class Parent extends ReduxAction<AppState> with Sequential {
   @override
+  Object computeSequentialKey() => 'shared';
+
+  @override
   Future<AppState?> reduce() async {
     await waitAllActionTypes([Child]);
     return null;
@@ -123,6 +247,9 @@ class Parent extends ReduxAction<AppState> with Sequential {
   Future<void> test_waitAllActions() async {
     var code = '''$header$_child
 class Parent extends ReduxAction<AppState> with Sequential {
+  @override
+  Object computeSequentialKey() => 'shared';
+
   @override
   Future<AppState?> reduce() async {
     var child = Child();
@@ -139,6 +266,9 @@ class Parent extends ReduxAction<AppState> with Sequential {
     var code = '''$header$_child
 class Parent extends ReduxAction<AppState> with Sequential {
   @override
+  Object computeSequentialKey() => 'shared';
+
+  @override
   Future<void> before() => dispatchAndWait(Child());
 
   @override
@@ -154,7 +284,7 @@ const queue = 'items';
 
 class Child extends ReduxAction<AppState> with Sequential {
   @override
-  Object? sequentialKeyParams() => queue;
+  Object computeSequentialKey() => queue;
 
   @override
   AppState? reduce() => null;
@@ -162,7 +292,7 @@ class Child extends ReduxAction<AppState> with Sequential {
 
 class Parent extends ReduxAction<AppState> with Sequential {
   @override
-  Object? sequentialKeyParams() => 'items';
+  Object computeSequentialKey() => 'items';
 
   @override
   Future<AppState?> reduce() async {
@@ -181,7 +311,7 @@ class Parent extends ReduxAction<AppState> with Sequential {
   Parent(this.isFirst);
 
   @override
-  Object? sequentialKeyParams() => runtimeType;
+  Object computeSequentialKey() => runtimeType;
 
   @override
   Future<AppState?> reduce() async {
@@ -197,7 +327,7 @@ class Parent extends ReduxAction<AppState> with Sequential {
     var code = '''$header
 abstract class AppAction extends ReduxAction<AppState> with Sequential {
   @override
-  Object? sequentialKeyParams() => 'app';
+  Object computeSequentialKey() => 'app';
 }
 
 class Child extends AppAction {
@@ -221,6 +351,9 @@ class Parent extends AppAction {
       '''$header$_child
 class Parent extends ReduxAction<AppState> with Sequential {
   @override
+  Object computeSequentialKey() => 'shared';
+
+  @override
   Future<AppState?> reduce() async {
     await dispatchAndWait(Child());
     return null;
@@ -230,6 +363,9 @@ class Parent extends ReduxAction<AppState> with Sequential {
       UseDispatchWithoutWaiting.new,
       '''$header$_child
 class Parent extends ReduxAction<AppState> with Sequential {
+  @override
+  Object computeSequentialKey() => 'shared';
+
   @override
   Future<AppState?> reduce() async {
     dispatch(Child());
@@ -245,6 +381,9 @@ class Parent extends ReduxAction<AppState> with Sequential {
       '''$header$_child
 class Parent extends ReduxAction<AppState> with Sequential {
   @override
+  Object computeSequentialKey() => 'shared';
+
+  @override
   Future<AppState?> reduce() async {
     await store.dispatchAndWaitAll([Child()]);
     return null;
@@ -254,6 +393,9 @@ class Parent extends ReduxAction<AppState> with Sequential {
       UseDispatchWithoutWaiting.new,
       '''$header$_child
 class Parent extends ReduxAction<AppState> with Sequential {
+  @override
+  Object computeSequentialKey() => 'shared';
+
   @override
   Future<AppState?> reduce() async {
     store.dispatchAll([Child()]);
@@ -268,6 +410,9 @@ class Parent extends ReduxAction<AppState> with Sequential {
     await assertFix(
       '''$header$_child
 class Parent extends ReduxAction<AppState> with Sequential {
+  @override
+  Object computeSequentialKey() => 'shared';
+
   @override
   Future<AppState?> reduce() async {
     var status = await dispatchAndWait(Child());
@@ -288,6 +433,9 @@ class Parent extends ReduxAction<AppState> with Sequential {
     await assertNoDiagnostics('''$header$_child
 class Parent extends ReduxAction<AppState> with Sequential {
   @override
+  Object computeSequentialKey() => 'shared';
+
+  @override
   AppState? reduce() {
     dispatch(Child());
     return null;
@@ -299,6 +447,9 @@ class Parent extends ReduxAction<AppState> with Sequential {
   Future<void> test_notAwaited_isValid() async {
     await assertNoDiagnostics('''$header$_child
 class Parent extends ReduxAction<AppState> with Sequential {
+  @override
+  Object computeSequentialKey() => 'shared';
+
   @override
   AppState? reduce() {
     dispatchAndWait(Child()).then((_) {});
@@ -329,6 +480,9 @@ class Child extends ReduxAction<AppState> {
 
 class Parent extends ReduxAction<AppState> with Sequential {
   @override
+  Object computeSequentialKey() => 'shared';
+
+  @override
   Future<AppState?> reduce() async {
     await dispatchAndWait(Child());
     return null;
@@ -341,13 +495,16 @@ class Parent extends ReduxAction<AppState> with Sequential {
     await assertNoDiagnostics('''$header
 class Child extends ReduxAction<AppState> with Sequential {
   @override
-  Object? sequentialKeyParams() => 'child';
+  Object computeSequentialKey() => 'child';
 
   @override
   AppState? reduce() => null;
 }
 
 class Parent extends ReduxAction<AppState> with Sequential {
+  @override
+  Object computeSequentialKey() => 'shared';
+
   @override
   Future<AppState?> reduce() async {
     await dispatchAndWait(Child());
@@ -361,7 +518,7 @@ class Parent extends ReduxAction<AppState> with Sequential {
     await assertNoDiagnostics('''$header
 abstract class AppAction extends ReduxAction<AppState> with Sequential {
   @override
-  Object? sequentialKeyParams() => runtimeType;
+  Object computeSequentialKey() => runtimeType;
 }
 
 class Child extends AppAction {
@@ -386,7 +543,7 @@ class Child extends ReduxAction<AppState> with Sequential {
   Child(this.id);
 
   @override
-  Object? sequentialKeyParams() => id;
+  Object computeSequentialKey() => id;
 
   @override
   AppState? reduce() => null;
@@ -394,7 +551,7 @@ class Child extends ReduxAction<AppState> with Sequential {
 
 class Parent extends ReduxAction<AppState> with Sequential {
   @override
-  Object? sequentialKeyParams() => 'parent';
+  Object computeSequentialKey() => 'parent';
 
   @override
   Future<AppState?> reduce() async {
@@ -408,6 +565,9 @@ class Parent extends ReduxAction<AppState> with Sequential {
   Future<void> test_inClosure_isValid() async {
     await assertNoDiagnostics('''$header$_child
 class Parent extends ReduxAction<AppState> with Sequential {
+  @override
+  Object computeSequentialKey() => 'shared';
+
   @override
   AppState? reduce() {
     Future<void> later() async => await dispatchAndWait(Child());
@@ -423,12 +583,47 @@ class Parent extends ReduxAction<AppState> with Sequential {
     await assertNoDiagnostics('''$header
 class Parent extends ReduxAction<AppState> with Sequential {
   @override
+  Object computeSequentialKey() => 'shared';
+
+  @override
   Future<AppState?> reduce() async {
     await waitActionType(Parent);
     return null;
   }
 }
 ''');
+  }
+}
+
+@reflectiveTest
+class LegacySequentialDeadlockTest extends AsyncReduxRuleTest {
+  @override
+  String get asyncReduxSource => asyncReduxStub.replaceFirst(
+    '  Object computeSequentialKey() => (runtimeType, sequentialKeyParams());',
+    '',
+  );
+
+  @override
+  void setUp() {
+    rule = SequentialDeadlockRule();
+    super.setUp();
+  }
+
+  Future<void> test_legacyDefaultStillSharesAcrossTypes() async {
+    var code = '''$header
+class Child extends ReduxAction<AppState> with Sequential {
+  @override
+  AppState? reduce() => null;
+}
+class Parent extends ReduxAction<AppState> with Sequential {
+  @override
+  Future<AppState?> reduce() async {
+    await dispatchAndWait(Child());
+    return null;
+  }
+}
+''';
+    await assertDiagnostics(code, [lintAt(code, 'Child()')]);
   }
 }
 

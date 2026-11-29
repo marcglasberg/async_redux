@@ -516,7 +516,9 @@ void _exercise(
   ActionStatus? returned;
   Object? thrown;
   try {
-    final result = store.dispatch(action, notify: notify);
+    final FutureOr<ActionStatus> result = action.isSync()
+        ? store.dispatchSync(action, notify: notify)
+        : store.dispatchAndWait(action, notify: notify);
     if (result is Future<ActionStatus>) {
       result.then<void>((value) => returned = value, onError: (Object e) => thrown = e);
     } else {

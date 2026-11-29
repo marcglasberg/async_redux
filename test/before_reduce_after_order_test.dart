@@ -27,7 +27,7 @@ void main() {
     //
     info = [];
     Store<String> store = Store<String>(initialState: "");
-    await store.dispatch(ActionB());
+    await store.dispatchAndWait(ActionB());
     expect(store.state, "B");
     expect(info, [
       'B.before state=""',
@@ -118,7 +118,7 @@ void main() {
     //
     info = [];
     Store<String> store = Store<String>(initialState: "");
-    await store.dispatch(ActionE());
+    await store.dispatchAndWait(ActionE());
 
     //
     expect(store.state, "EA");
@@ -140,7 +140,7 @@ void main() {
     //
     info = [];
     Store<String> store = Store<String>(initialState: "");
-    await store.dispatch(ActionF());
+    await store.dispatchAndWait(ActionF());
 
     //
     expect(store.state, "FA");

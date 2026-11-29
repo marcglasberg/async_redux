@@ -64,10 +64,10 @@ void main() {
               )..abort = true;
               final store = c.createStore();
               final action = _createAction(c);
-              final result = store.dispatch(action);
+              store.dispatch(action);
+              final result = action.status;
               // Even an otherwise async action is aborted synchronously.
-              expect(result, isA<ActionStatus>());
-              expect((result as ActionStatus).isDispatchAborted, isTrue);
+              expect(result.isDispatchAborted, isTrue);
               expect(result.isDispatched, isFalse);
               expect(c.events, ['abort']);
               expect(store.state, same(c.initial));
@@ -162,8 +162,9 @@ void _exerciseSuccess(
   final expected = c.expectedState;
   _State? seenByPreviouslyQueuedMicrotask;
   scheduleMicrotask(() => seenByPreviouslyQueuedMicrotask = store.state);
-  final FutureOr<ActionStatus> result = switch (api) {
-    _Dispatch.dispatch => store.dispatch(action, notify: notify),
+  if (api == _Dispatch.dispatch) store.dispatch(action, notify: notify);
+  final FutureOr<ActionStatus>? result = switch (api) {
+    _Dispatch.dispatch => null,
     _Dispatch.dispatchSync => store.dispatchSync(action, notify: notify),
     _Dispatch.dispatchAndWait => store.dispatchAndWait(action, notify: notify),
   };
@@ -171,7 +172,7 @@ void _exerciseSuccess(
   expect(action.isSync(), synchronous);
   expect(
     result is Future<ActionStatus>,
-    !synchronous || api == _Dispatch.dispatchAndWait,
+    api == _Dispatch.dispatchAndWait,
   );
   if (synchronous) {
     // NO await or microtask flush before these assertions. Checking only the
@@ -196,7 +197,9 @@ void _exerciseSuccess(
   }
 
   ActionStatus? returnedStatus;
-  Future<ActionStatus>.value(result).then((status) => returnedStatus = status);
+  if (result != null) {
+    Future<ActionStatus>.value(result).then((status) => returnedStatus = status);
+  }
   async.flushMicrotasks();
   expect(seenByPreviouslyQueuedMicrotask, same(synchronous ? expected : c.initial));
   if (c.before == _Before.pendingFuture) {
@@ -218,7 +221,7 @@ void _exerciseSuccess(
   }
 
   expect(store.state, same(expected));
-  expect(returnedStatus, same(action.status));
+  if (api != _Dispatch.dispatch) expect(returnedStatus, same(action.status));
   expect(action.status.isCompletedOk, isTrue);
   expect(action.status.originalError, isNull);
   expect(action.status.wrappedError, isNull);
@@ -278,7 +281,9 @@ void _exerciseFailure(_Case c, FakeAsync async) {
   }
 
   try {
-    final dispatched = store.dispatch(action);
+    final FutureOr<ActionStatus> dispatched = action.isSync()
+        ? store.dispatchSync(action)
+        : store.dispatchAndWait(action);
     if (dispatched is Future<ActionStatus>) {
       dispatched.then<void>((value) {
         result = value;

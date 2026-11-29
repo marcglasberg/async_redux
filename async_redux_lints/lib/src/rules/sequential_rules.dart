@@ -15,9 +15,10 @@ import '../redux_types.dart';
 /// `waitAllActionTypes` or `waitAllActions`. The other action can only run after this
 /// one finishes, so both wait for each other forever.
 ///
-/// Two actions use the same queue when neither overrides `sequentialKeyParams`, or
-/// when both return the same constant key, or both return `runtimeType` and are of the
-/// same type. Keys that can't be known from the code are not reported.
+/// The default key combines the action type with `sequentialKeyParams`. Different
+/// types share a queue only through equal complete `computeSequentialKey` overrides.
+/// Only statically known keys are compared. Older versions without
+/// `computeSequentialKey` retain their direct `sequentialKeyParams` semantics.
 ///
 /// Only checks waits in the action's own methods, not in closures, and only when the
 /// result is awaited or returned.
@@ -99,10 +100,9 @@ class _DeadlockVisitor extends SimpleAstVisitor<void> {
 
       var correction = SequentialDeadlockRule._dispatchMethods.contains(name)
           ? "Try using '${name == 'dispatchAndWait' ? 'dispatch' : 'dispatchAll'}' "
-                "instead, without waiting, or giving the actions different keys in "
-                "'sequentialKeyParams'."
+                "instead, without waiting, or making their complete queue keys different."
           : "Try not waiting for '${target.element.displayName}', or giving the "
-                "actions different keys in 'sequentialKeyParams'.";
+                "actions different complete queue keys.";
 
       rule.reportAtNode(
         argument,
@@ -130,10 +130,29 @@ class _DeadlockVisitor extends SimpleAstVisitor<void> {
   /// Returns the key of the `Sequential` queue of the actions of [type], or null if
   /// it can't be known. Keys are compared with `==`.
   Object? _queueKey(InterfaceType type) {
-    var method = type.lookUpMethod('sequentialKeyParams', library);
-    if (method == null) return null;
-    if (isFromAsyncRedux(method)) return const _NullKey();
+    final compute = type.lookUpMethod('computeSequentialKey', library);
+    if (compute != null && !isFromAsyncRedux(compute)) {
+      return _methodKey(type, compute);
+    }
+    final params = type.lookUpMethod('sequentialKeyParams', library);
+    if (params == null) return null;
+    final parameterKey = isFromAsyncRedux(params)
+        ? const _NullKey()
+        : _methodKey(type, params);
+    if (parameterKey == null) return null;
 
+    // Backward compatibility for libraries using the old direct-key API.
+    if (compute == null) return parameterKey;
+    final runtimeType = _knownRuntimeType(type);
+    return runtimeType == null ? null : (runtimeType, parameterKey);
+  }
+
+  InterfaceType? _knownRuntimeType(InterfaceType type) {
+    final element = type.element;
+    return element is ClassElement && !element.isAbstract ? type : null;
+  }
+
+  Object? _methodKey(InterfaceType type, MethodElement method) {
     var declaration = _declarationOf(method);
     if (declaration == null) return null;
     var returned = returnedExpressions(declaration.body);
@@ -142,8 +161,7 @@ class _DeadlockVisitor extends SimpleAstVisitor<void> {
 
     // `runtimeType` is the type of the action, which is only known for a concrete type.
     if (expression is SimpleIdentifier && expression.name == 'runtimeType') {
-      var element = type.element;
-      return (element is ClassElement && !element.isAbstract) ? element : null;
+      return _knownRuntimeType(type);
     }
 
     var value = expression.computeConstantValue()?.value;
@@ -173,7 +191,7 @@ class _DeadlockVisitor extends SimpleAstVisitor<void> {
   }
 }
 
-/// The key `null`, which all actions with `Sequential` use by default.
+/// A known null key component, distinct from an unknown key.
 class _NullKey {
   const _NullKey();
 }

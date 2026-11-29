@@ -50,13 +50,13 @@ void main() {
   group(WrapReduce, () {
     test("Only reduces sync reducer once.", () async {
       expect(store.state.count, 0);
-      await store.dispatch(_SyncAction());
+      await store.dispatchAndWait(_SyncAction());
       expect(_SyncAction.count, 1);
       expect(store.state.count, 1);
     });
     test("Only reduces async reducer once.", () async {
       expect(store.state.count, 0);
-      await store.dispatch(_AsyncAction());
+      await store.dispatchAndWait(_AsyncAction());
       expect(_AsyncAction.count, 1);
       expect(store.state.count, 1);
     });

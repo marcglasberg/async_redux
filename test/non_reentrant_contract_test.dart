@@ -15,13 +15,15 @@ void main() {
       final nested = <ActionStatus>[];
       void checkLocked() {
         expect(store.internalMixinProps.nonReentrantKeySet, {key});
-        nested.add(store.dispatch(mode.create()) as ActionStatus);
+        nested.add(_dispatchAndReadStatus(store, mode.create()));
       }
 
       action.onBefore = checkLocked;
       action.onReduce = checkLocked;
       action.onAfter = checkLocked;
-      final result = store.dispatch(action);
+      final FutureOr<ActionStatus> result = action.isSync()
+        ? store.dispatchSync(action)
+        : store.dispatchAndWait(action);
       if (mode == _Mode.sync) {
         expect(result, isA<ActionStatus>());
         expect(store.state, 1);
@@ -39,7 +41,7 @@ void main() {
       expect(store.reduceCount, 1);
       expect(store.actionsInProgress(), isEmpty);
       expect(store.internalMixinProps.nonReentrantKeySet, isEmpty);
-      expect((await store.dispatch(mode.create())).isCompletedOk, isTrue);
+      expect((await store.dispatchAndWait(mode.create())).isCompletedOk, isTrue);
       expect(store.state, 2);
     });
 
@@ -61,16 +63,16 @@ void main() {
           }
           action.onWrapError = (original) {
             expect(original, same(error));
-            _expectAborted(store.dispatch(mode.create()) as ActionStatus);
+            _expectAborted(_dispatchAndReadStatus(store, mode.create()));
             return kind == 'swallow' ? null : original;
           };
           action.onAfter = () {
-            _expectAborted(store.dispatch(mode.create()) as ActionStatus);
+            _expectAborted(_dispatchAndReadStatus(store, mode.create()));
           };
 
           Object? thrown;
           try {
-            await store.dispatch(action);
+            await store.dispatchAndWait(action);
           } catch (caught) {
             thrown = caught;
           }
@@ -80,7 +82,7 @@ void main() {
           expect(action.events.where((event) => event == 'after'), hasLength(1));
           expect(store.internalMixinProps.nonReentrantKeySet, isEmpty);
           expect(store.actionsInProgress(), isEmpty);
-          expect((await store.dispatch(mode.create())).isCompletedOk, isTrue);
+          expect((await store.dispatchAndWait(mode.create())).isCompletedOk, isTrue);
           expect(store.state, 1);
         });
       }
@@ -90,10 +92,10 @@ void main() {
       test('releases the key when reduce returns $unchanged: $mode', () async {
         final store = _store();
         final action = mode.create()..result = unchanged;
-        expect((await store.dispatch(action)).isCompletedOk, isTrue);
+        expect((await store.dispatchAndWait(action)).isCompletedOk, isTrue);
         expect(store.state, 0);
         expect(store.internalMixinProps.nonReentrantKeySet, isEmpty);
-        expect((await store.dispatch(mode.create())).isCompletedOk, isTrue);
+        expect((await store.dispatchAndWait(mode.create())).isCompletedOk, isTrue);
         expect(store.state, 1);
       });
     }
@@ -127,14 +129,14 @@ void main() {
       final action = mode.create()..onReduce = () => throw StateError('reduce');
       Object? thrown;
       try {
-        await store.dispatch(action);
+        await store.dispatchAndWait(action);
       } catch (error) {
         thrown = error;
       }
       expect(thrown, same(secondary));
       expect(action.events.where((event) => event == 'after'), hasLength(1));
       expect(store.internalMixinProps.nonReentrantKeySet, isEmpty);
-      expect((await store.dispatch(mode.create())).isCompletedOk, isTrue);
+      expect((await store.dispatchAndWait(mode.create())).isCompletedOk, isTrue);
     });
   }
 
@@ -150,9 +152,10 @@ void main() {
           final duplicate = mode.create();
           final key = first.computeNonReentrantKey();
           expect(store.isWaiting(first.runtimeType), isTrue);
-          final result = store.dispatch(duplicate, notify: notify);
+          store.dispatch(duplicate, notify: notify);
+          final result = duplicate.status;
           expect(result, isA<ActionStatus>());
-          _expectAborted(result as ActionStatus);
+          _expectAborted(result);
           expect(duplicate.events, ['abort', 'key']);
           expect(store.actionsInProgress(), [first]);
           expect(store.internalMixinProps.nonReentrantKeySet, {key});
@@ -197,7 +200,7 @@ void main() {
       ..params = ('item', 2)
       ..gate = gate.future;
     final pending = [store.dispatchAndWait(first), store.dispatchAndWait(second)];
-    _expectAborted(store.dispatch(_AsyncAction()..params = ('item', 1)) as ActionStatus);
+    _expectAborted(_dispatchAndReadStatus(store, _AsyncAction()..params = ('item', 1)));
     // Same parameter, different runtimeType: independent default keys.
     expect(store.dispatchSync(_SyncAction()..params = ('item', 1)).isCompletedOk, isTrue);
     expect(store.internalMixinProps.nonReentrantKeySet, hasLength(2));
@@ -227,7 +230,7 @@ void main() {
       (await store.dispatchAndWait(_AsyncAction()..params = 'A')).isCompletedOk,
       isTrue,
     );
-    _expectAborted(store.dispatch(_AsyncAction()..params = 'B') as ActionStatus);
+    _expectAborted(_dispatchAndReadStatus(store, _AsyncAction()..params = 'B'));
     b.complete();
     await second;
     expect(store.state, 3);
@@ -257,7 +260,7 @@ void main() {
       ..gate = gate.future;
     final pending = store.dispatchAndWait(action);
     action.params = 'changed';
-    _expectAborted(store.dispatch(_AsyncAction()..params = 'original') as ActionStatus);
+    _expectAborted(_dispatchAndReadStatus(store, _AsyncAction()..params = 'original'));
     expect(
       (await store.dispatchAndWait(_AsyncAction()..params = 'changed')).isCompletedOk,
       isTrue,
@@ -305,7 +308,7 @@ void main() {
         _Observer((action, ini) {
           phases.add(ini);
           expect(store.internalMixinProps.nonReentrantKeySet.isNotEmpty, ini);
-          if (ini) _expectAborted(store.dispatch(_AsyncAction()) as ActionStatus);
+          if (ini) _expectAborted(_dispatchAndReadStatus(store, _AsyncAction()));
         }),
       ],
     );
@@ -338,7 +341,7 @@ void main() {
           store.dispatch(action);
           async.flushMicrotasks();
           expect(action.runs, 1);
-          _expectAborted(store.dispatch(create()) as ActionStatus);
+          _expectAborted(_dispatchAndReadStatus(store, create()));
           expect(store.internalMixinProps.nonReentrantKeySet, hasLength(1));
           async.elapse(const Duration(milliseconds: 10));
           expect(action.runs, 2);
@@ -569,3 +572,9 @@ class _AbortInternetFirst extends _InternetAction
 
 class _NonReentrantAbortFirst extends _InternetAction
     with NonReentrant, AbortWhenNoInternet {}
+
+// Observe early aborts immediately without relying on a dispatch return value.
+ActionStatus _dispatchAndReadStatus(Store<int> store, ReduxAction<int> action) {
+  store.dispatch(action);
+  return action.status;
+}

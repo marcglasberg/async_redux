@@ -25,7 +25,10 @@ void main() {
               expect(second.isWaitingInSequentialQueue, isTrue);
               expect(third.isWaitingInSequentialQueue, isTrue);
               expect(second.events, ['key']);
-              expect(store.internalMixinProps.sequentialQueueMap[null], hasLength(3));
+              expect(
+                store.internalMixinProps.sequentialQueueMap[(first.runtimeType, null)],
+                hasLength(3),
+              );
               expect(store.isWaiting(first.runtimeType), isTrue);
               async.flushMicrotasks();
               final discarded = failure != 'success' && discard;
@@ -61,7 +64,7 @@ void main() {
       final store = Store<int>(initialState: 0);
       final gate = Completer<void>();
       final first = _Sync()..beforeGate = gate.future;
-      final second = _Async();
+      final second = _Sync();
       store.dispatch(first);
       store.dispatch(second);
       async.flushMicrotasks();
@@ -149,7 +152,7 @@ void main() {
       async.flushMicrotasks();
       expect(oldWaiter.wasDiscardedFromSequentialQueue, isTrue);
       expect(newWaiter.isWaitingInSequentialQueue, isTrue);
-      expect(store.internalMixinProps.sequentialQueueMap[null], hasLength(2));
+      expect(store.internalMixinProps.sequentialQueueMap[(_Sync, null)], hasLength(2));
       newGate.complete();
       async.flushMicrotasks();
       expect(store.state, 3);

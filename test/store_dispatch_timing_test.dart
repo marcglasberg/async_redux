@@ -54,7 +54,7 @@ void main() {
               }
               expect(
                 result is Future<ActionStatus>,
-                !synchronous || api == _Api.dispatchAndWait,
+                api == _Api.dispatchAndWait,
               );
 
               if (beforeAsync) {
@@ -171,16 +171,22 @@ enum _ReturnType {
 
 enum _Api { dispatch, dispatchSync, dispatchAndWait }
 
-FutureOr<ActionStatus> _dispatch(
+Object? _dispatch(
   Store<_Value> store,
   _Action action,
   _Api api,
   bool notify,
-) => switch (api) {
-  _Api.dispatch => store.dispatch(action, notify: notify),
-  _Api.dispatchSync => store.dispatchSync(action, notify: notify),
-  _Api.dispatchAndWait => store.dispatchAndWait(action, notify: notify),
-};
+) {
+  switch (api) {
+    case _Api.dispatch:
+      store.dispatch(action, notify: notify);
+      return null;
+    case _Api.dispatchSync:
+      return store.dispatchSync(action, notify: notify);
+    case _Api.dispatchAndWait:
+      return store.dispatchAndWait(action, notify: notify);
+  }
+}
 
 class _Value {
   _Value(this.value);

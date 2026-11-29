@@ -251,7 +251,7 @@ abstract class _Config extends _Hooks with Debounce {
   int period = 10;
 
   @override
-  int get debounce => period;
+  Duration get debounce => Duration(milliseconds: period);
 
   @override
   Object? lockBuilder() {

@@ -22,7 +22,7 @@ class PreferImmutableCollectionsRule extends AnalysisRule {
     'prefer_immutable_collections',
     "The field '{0}' of the state class '{1}' is a mutable '{2}'.",
     correctionMessage: "Try using '{3}' of package 'fast_immutable_collections'.",
-    severity: DiagnosticSeverity.INFO,
+    severity: DiagnosticSeverity.ERROR,
   );
 
   /// The immutable collection to use instead of each mutable one.
@@ -103,7 +103,7 @@ class NonStateObjectInStateRule extends AnalysisRule {
   static const _widgetCorrection = 'Try keeping it out of the state, like in a widget.';
 
   static const _controllerCorrection =
-      "Try keeping it in the widget, and adding an 'Event' to the state to control "
+      "Try keeping it in the widget, and adding an 'Evt' to the state to control "
       'it.';
 
   NonStateObjectInStateRule()

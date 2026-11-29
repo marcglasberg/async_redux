@@ -22,7 +22,8 @@ void main() {
     await expectLater(
       () {
         print('state = ${store.state}');
-        return store.waitCondition((state) => state.count == 2, timeoutMillis: 10);
+        return store.waitCondition((state) => state.count == 2,
+            timeout: const Duration(milliseconds: 10));
       },
       throwsA(isA<TimeoutException>()),
     );
@@ -87,7 +88,8 @@ void main() {
     // Again, since no actions are currently in progress, the future completes immediately.
     // The timeout is irrelevant.
     store = Store<State>(initialState: State(1));
-    await store.waitActionType(DelayedAction, timeoutMillis: 1, completeImmediately: true);
+    await store.waitActionType(DelayedAction,
+        timeout: const Duration(milliseconds: 1), completeImmediately: true);
 
     // An actions of the given type is in progress.
     // But then the action ends.
@@ -100,7 +102,7 @@ void main() {
     store = Store<State>(initialState: State(1));
     store.dispatch(DelayedAction(1, delayMillis: 1000));
     await expectLater(
-      () => store.waitActionType(DelayedAction, timeoutMillis: 1),
+      () => store.waitActionType(DelayedAction, timeout: const Duration(milliseconds: 1)),
       throwsA(isA<TimeoutException>()),
     );
   });
@@ -127,7 +129,8 @@ void main() {
 
     dynamic error;
     try {
-      await store.waitAllActionTypes([DelayedAction, AnotherDelayedAction], timeoutMillis: 10);
+      await store.waitAllActionTypes([DelayedAction, AnotherDelayedAction],
+          timeout: const Duration(milliseconds: 10));
     } catch (_error) {
       error = _error;
     }
@@ -150,7 +153,8 @@ void main() {
     var store = Store<State>(initialState: State(1));
     store.dispatch(DelayedAction(1, delayMillis: 10));
     ReduxAction<State> action =
-        await store.waitAnyActionTypeFinishes([DelayedAction], timeoutMillis: 2000);
+        await store.waitAnyActionTypeFinishes([DelayedAction],
+            timeout: const Duration(milliseconds: 2000));
     expect(action, isA<DelayedAction>());
     expect(action.status.isCompletedOk, true);
 
@@ -163,7 +167,8 @@ void main() {
 
     dynamic error;
     try {
-      await store.waitAnyActionTypeFinishes([DelayedAction], timeoutMillis: 10);
+      await store.waitAnyActionTypeFinishes([DelayedAction],
+          timeout: const Duration(milliseconds: 10));
     } catch (_error) {
       error = _error;
     }
@@ -216,9 +221,11 @@ void main() {
     store.dispatch(DelayedAction(1000, delayMillis: 10));
 
     expect(store.state.count, 1);
-    await store.waitActionType(DelayedAction, timeoutMillis: 2000);
+    await store.waitActionType(DelayedAction,
+        timeout: const Duration(milliseconds: 2000));
     expect(store.state.count, 1001);
-    await store.waitActionType(AnotherDelayedAction, timeoutMillis: 2000);
+    await store.waitActionType(AnotherDelayedAction,
+        timeout: const Duration(milliseconds: 2000));
     expect(store.state.count, 1124);
   });
 
@@ -240,7 +247,8 @@ void main() {
     store.dispatch(DelayedAction(1000, delayMillis: 10));
 
     expect(store.state.count, 1);
-    await store.waitAllActionTypes([DelayedAction, AnotherDelayedAction], timeoutMillis: 2000);
+    await store.waitAllActionTypes([DelayedAction, AnotherDelayedAction],
+        timeout: const Duration(milliseconds: 2000));
     expect(store.state.count, 1 + 10 + 100 + 1000);
   });
 

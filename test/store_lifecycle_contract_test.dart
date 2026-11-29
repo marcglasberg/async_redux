@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:async_redux/async_redux.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -43,7 +45,9 @@ void main() {
             expect(store.state, result ?? 0);
           };
 
-          final dispatchResult = store.dispatch(action, notify: notify);
+          final FutureOr<ActionStatus> dispatchResult = action.isSync()
+        ? store.dispatchSync(action, notify: notify)
+        : store.dispatchAndWait(action, notify: notify);
           if (mode == _Mode.sync) {
             expect(dispatchResult, isA<ActionStatus>());
             expect(action.status.isCompleted, isTrue);
@@ -194,7 +198,7 @@ void main() {
           Object? thrown;
           StackTrace? thrownStack;
           try {
-            await store.dispatch(action);
+            await store.dispatchAndWait(action);
           } catch (error, stack) {
             thrown = error;
             thrownStack = stack;

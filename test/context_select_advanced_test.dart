@@ -97,7 +97,7 @@ void main() {
       expect(find.text('Counter: 1'), findsOneWidget);
     });
 
-    testWidgets('Deep equality checking for collections', (WidgetTester tester) async {
+    testWidgets('FIC equality checking for collections', (WidgetTester tester) async {
       final initialState = AppState(
         user: User(name: 'Alice', age: 25, email: 'alice@example.com'),
         counter: 0,
@@ -107,7 +107,6 @@ void main() {
 
       final store = Store<AppState>(
         initialState: initialState,
-        options: StoreOptions(collectionEquality: CompareBy.byDeepEquals),
       );
       int buildCount = 0;
 
@@ -120,7 +119,7 @@ void main() {
                 buildCount++;
                 // Select filtered list
                 final filteredItems = context.select(
-                  (state) => state.items.where((item) => item.startsWith('a')).toList(),
+                  (state) => state.items.where((item) => item.startsWith('a')).toIList(),
                 );
                 return Text('Items: ${filteredItems.join(', ')}');
               }),
@@ -212,7 +211,6 @@ void main() {
 
       final store = Store<AppState>(
         initialState: initialState,
-        options: StoreOptions(collectionEquality: CompareBy.byDeepEquals),
       );
       int buildCount = 0;
 
@@ -224,13 +222,11 @@ void main() {
               body: Builder(builder: (context) {
                 buildCount++;
                 // Select computed summary.
-                // This test explicitly configures CompareBy.byDeepEquals.
-                // ignore: async_redux_lints/select_collection_literal
                 final summary = context.select((st) => {
                   'isAdult': st.user.age >= 18,
                   'hasMany': st.items.length > 5,
                   'score': st.counter * st.items.length,
-                });
+                }.lock);
 
                 return Text('Adult: ${summary['isAdult']}, Many: ${summary['hasMany']}, Score: ${summary['score']}');
               }),
@@ -794,7 +790,7 @@ class ListSelectWidget extends StatelessWidget {
 
     // Select filtered list
     final longItems = context.select(
-          (state) => state.items.where((item) => item.length > 5).toList(),
+      (state) => state.items.where((item) => item.length > 5).toIList(),
     );
 
     return Text('Long items: ${longItems.join(', ')}');

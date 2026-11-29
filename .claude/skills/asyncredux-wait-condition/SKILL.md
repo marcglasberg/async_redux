@@ -13,7 +13,7 @@ should be pure. In reducers, await the condition, then apply updates to the curr
 
 The future returns the action that met the condition, or `null` when the condition
 was already true. On the store, `completeImmediately: false` is available when a
-test specifically expects a transition. Pass `timeoutMillis` when a condition might
+test specifically expects a transition. Pass `timeout` when a condition might
 never be met. Ensure that the action producing the state can run independently of
 the waiting action, especially if both use `Sequential`.
 

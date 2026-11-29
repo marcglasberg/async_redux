@@ -9,8 +9,6 @@ import 'package:async_redux/async_redux.dart';
 import 'package:flutter/widgets.dart';
 import 'package:meta/meta.dart';
 
-import 'selector_equality.dart';
-
 /// The aspect function type for selectors.
 /// Takes the new state value and returns true if the widget should rebuild.
 typedef SelectorAspect<St> = bool Function(St? value);
@@ -213,7 +211,7 @@ class StoreProvider<St> extends InheritedWidget {
   /// ```dart
   /// context.dispatch(action)`.
   /// ```
-  static FutureOr<ActionStatus> dispatch<St>(
+  static void dispatch<St>(
           BuildContext context, ReduxAction<St> action,
           {Object? debug, bool notify = true}) =>
       _getStoreNoDependency_Untyped(context, debug: debug)
@@ -300,9 +298,9 @@ class StoreProvider<St> extends InheritedWidget {
   /// Returns a future which will complete when the given state [condition] is true.
   /// If the condition is already true when the method is called, the future completes immediately.
   ///
-  /// You may also provide a [timeoutMillis], which by default is 10 minutes.
-  /// To disable the timeout, make it -1.
-  /// Set [StoreOptions.defaultTimeoutMillis] when constructing the store.
+  /// You may also provide a [timeout], which by default is 10 minutes.
+  /// To disable the timeout, use a negative Duration.
+  /// Set [StoreOptions.defaultTimeout] when constructing the store.
   ///
   /// ```dart
   /// var action = await store.waitCondition((state) => state.name == "Bill");
@@ -311,10 +309,10 @@ class StoreProvider<St> extends InheritedWidget {
   static Future<ReduxAction<St>?> waitCondition<St>(
     BuildContext context,
     bool Function(St) condition, {
-    int? timeoutMillis,
+    Duration? timeout,
   }) =>
       backdoorInheritedWidget<St>(context)
-          .waitCondition(condition, timeoutMillis: timeoutMillis);
+          .waitCondition(condition, timeout: timeout);
 
   /// Returns a future that completes when ALL given [actions] finished dispatching.
   ///
@@ -909,7 +907,7 @@ extension BuildContextExtensionForProvider<St> on BuildContext {
   /// In your state:
   /// ```dart
   /// class AppState {
-  ///   final Event clearTextEvt;
+  ///   final Evt clearTextEvt;
   ///   AppState({required this.clearTextEvt});
   /// }
   /// ```
@@ -917,7 +915,7 @@ extension BuildContextExtensionForProvider<St> on BuildContext {
   /// In your action:
   /// ```dart
   /// class ClearTextAction extends ReduxAction<AppState> {
-  ///   AppState reduce() => state.copy(clearTextEvt: Event());
+  ///   AppState reduce() => state.copy(clearTextEvt: Evt());
   /// }
   /// ```
   ///
@@ -935,7 +933,7 @@ extension BuildContextExtensionForProvider<St> on BuildContext {
   /// In your state:
   /// ```dart
   /// class AppState {
-  ///   final Event<String> changeTextEvt;
+  ///   final Evt<String> changeTextEvt;
   ///   AppState({required this.changeTextEvt});
   /// }
   /// ```
@@ -945,7 +943,7 @@ extension BuildContextExtensionForProvider<St> on BuildContext {
   /// class ChangeTextAction extends ReduxAction<AppState> {
   ///   Future<AppState> reduce() async {
   ///     String newText = await fetchTextFromApi();
-  ///     return state.copy(changeTextEvt: Event<String>(newText));
+  ///     return state.copy(changeTextEvt: Evt<String>(newText));
   ///   }
   /// }
   /// ```
@@ -965,8 +963,8 @@ extension BuildContextExtensionForProvider<St> on BuildContext {
   /// - Each event can be consumed by **only one widget**. If you need multiple
   ///   widgets to react to the same trigger, use separate events in the state
   ///   or consider using [EvtState] instead (which is not consumed).
-  /// - Initialize events in the state as spent: `Event.spent()` or
-  ///   `Event<T>.spent()`.
+  /// - Initialize events in the state as spent: `Evt.spent()` or
+  ///   `Evt<T>.spent()`.
   /// - The widget will rebuild when a new event is dispatched, even if it has
   ///   the same internal value as a previous event, because each event instance
   ///   is unique.
@@ -976,7 +974,7 @@ extension BuildContextExtensionForProvider<St> on BuildContext {
   ///
   /// - [getRead] to read the state without triggering rebuilds.
   /// - [getSelect] to select specific parts of the state and rebuild only when those parts change.
-  /// - [Event] class documentation for more details on event behavior and lifecycle.
+  /// - [Evt] class documentation for more details on event behavior and lifecycle.
   ///
   R? getEvent<St, R>(Evt<R> Function(St state) selector) {
     _assertEvent();
@@ -1009,14 +1007,16 @@ extension BuildContextExtensionForProvider<St> on BuildContext {
   /// The widget will only rebuild when `state.user.name` changes, not when other
   /// parts of the state change.
   ///
-  /// By default, selected values use their own `==`: ordinary Dart collections
-  /// normally compare by identity, and FIC collections respect their configuration.
-  /// [StoreOptions.collectionEquality] can opt into collection identity comparison
-  /// (including FIC's `same`) or deep comparison. Deep comparison recursively visits
-  /// ordinary collections and uses FIC's item comparison methods without traversing
-  /// items inside FIC. Records and other objects always use their own `==`; the
-  /// policy does not reach into their fields. See the option's docs for details.
-  /// Selected values and their contents must remain immutable between state updates.
+  /// Selected values always compare with their own `==`. FIC collections respect
+  /// their own equality configuration. By default, returning a Dart List, Set,
+  /// or Map throws: use IList, ISet, or IMap from the
+  /// fast_immutable_collections package instead. For example, return `[a, b].lock`
+  /// or use a record `(a, b)` to select several fields.
+  ///
+  /// Only the immediate result is checked, without inspecting its fields or items.
+  /// Set [StoreOptions.forbidDartCollections] to false to allow Dart collections.
+  /// They normally compare by identity. Selected values and their contents must
+  /// remain immutable between state updates.
   ///
   /// IMPORTANT: The selector function must be pure and not cause side effects.
   /// Do not call other provider methods or dispatch actions inside the selector.
@@ -1031,7 +1031,11 @@ extension BuildContextExtensionForProvider<St> on BuildContext {
   /// `onPressed`, throws an error.
   ///
   R getSelect<St, R>(R Function(St state) selector) {
-    if (_isMock) return selector(_store.state as St);
+    if (_isMock) {
+      final selected = selector(_store.state as St);
+      _checkSelectorCollection(selected, _store.options);
+      return selected;
+    }
     _assertSelect();
 
     // Get the InheritedElement WITHOUT creating a dependency yet.
@@ -1068,6 +1072,8 @@ extension BuildContextExtensionForProvider<St> on BuildContext {
       return true;
     }());
 
+    _checkSelectorCollection(selected, provider._store.options);
+
     if (_debugSelectLogging) {
       print('[SELECT] ${widget.runtimeType} selected value: $selected');
     }
@@ -1100,8 +1106,8 @@ extension BuildContextExtensionForProvider<St> on BuildContext {
           return true;
         }());
 
-        return !SelectorEquality(provider._store.options.collectionEquality)
-            .equals(newSelected, selected);
+        _checkSelectorCollection(newSelected, provider._store.options);
+        return newSelected != selected;
       },
     );
 
@@ -1219,13 +1225,15 @@ extension BuildContextExtensionForProvider<St> on BuildContext {
   /// If you pass the [notify] parameter as `false`, widgets will not necessarily rebuild because
   /// of this action, even if it changes the state.
   ///
+  /// Returns void. Use [dispatchAndWait] to await completion and obtain a status,
+  /// or [dispatchSync] for an explicit synchronous status.
   /// Method [dispatch] is of type [Dispatch].
   ///
   /// See also:
   /// - [dispatchSync] which dispatches sync actions, and throws if the action is async.
   /// - [dispatchAndWait] which dispatches both sync and async actions, and returns a Future.
   ///
-  FutureOr<ActionStatus> dispatch(ReduxAction<St> action,
+  void dispatch(ReduxAction<St> action,
           {bool notify = true}) =>
       _isMock
           ? _store.dispatch(action, notify: notify)
@@ -1568,6 +1576,8 @@ extension StatefulWidgetExtensionForProvider<St> on State {
   /// If you pass the [notify] parameter as `false`, widgets will not
   /// necessarily rebuild because of this action, even if it changes the state.
   ///
+  /// Returns void. Use [dispatchAndWait] to await completion and obtain a status,
+  /// or [dispatchSync] for an explicit synchronous status.
   /// Method [dispatch] is of type [Dispatch].
   ///
   /// IMPORTANT: You can use `dispatch()` only when your app has a single
@@ -1578,7 +1588,7 @@ extension StatefulWidgetExtensionForProvider<St> on State {
   /// - [dispatchSync] which dispatches sync actions, and throws if the action is async.
   /// - [dispatchAndWait] which dispatches both sync and async actions, and returns a Future.
   ///
-  FutureOr<ActionStatus> dispatch(ReduxAction<St> action,
+  void dispatch(ReduxAction<St> action,
           {bool notify = true}) =>
       StoreProvider.backdoorStaticGlobal().dispatch(action, notify: notify);
 
@@ -1727,6 +1737,8 @@ extension StatelessWidgetExtensionForProvider<St>
   /// If you pass the [notify] parameter as `false`, widgets will not
   /// necessarily rebuild because of this action, even if it changes the state.
   ///
+  /// Returns void. Use [dispatchAndWait] to await completion and obtain a status,
+  /// or [dispatchSync] for an explicit synchronous status.
   /// Method [dispatch] is of type [Dispatch].
   ///
   /// IMPORTANT: You can use `dispatch()` only when your app has a single
@@ -1737,7 +1749,7 @@ extension StatelessWidgetExtensionForProvider<St>
   /// - [dispatchSync] which dispatches sync actions, and throws if the action is async.
   /// - [dispatchAndWait] which dispatches both sync and async actions, and returns a Future.
   ///
-  FutureOr<ActionStatus> dispatch(ReduxAction<St> action,
+  void dispatch(ReduxAction<St> action,
           {bool notify = true}) =>
       StoreProvider.backdoorStaticGlobal().dispatch(action, notify: notify);
 
@@ -1858,4 +1870,25 @@ extension StatelessWidgetExtensionForProvider<St>
   ///
   ActionStatus dispatchSync(ReduxAction<St> action, {bool notify = true}) =>
       StoreProvider.backdoorStaticGlobal().dispatchSync(action, notify: notify);
+}
+
+/// Checks only the immediate result, without consuming or inspecting its contents.
+void _checkSelectorCollection(Object? value, StoreOptions options) {
+  if (!options.forbidDartCollections) return;
+
+  final (String, String)? collection = switch (value) {
+    List() => ('List', 'IList'),
+    Set() => ('Set', 'ISet'),
+    Map() => ('Map', 'IMap'),
+    _ => null,
+  };
+  if (collection == null) return;
+
+  throw StoreException(
+    'The selector returned a Dart ${collection.$1}. '
+    'Use ${collection.$2} from package fast_immutable_collections instead. '
+    'Only the immediate selector result is checked. '
+    'To allow Dart collections, set StoreOptions(forbidDartCollections: false) '
+    'and disable the corresponding lint rules separately.',
+  );
 }

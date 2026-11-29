@@ -183,15 +183,6 @@ Future<void> check(Store<AppState> store) async {
 ''');
   }
 
-  Future<void> test_awaitedDispatch_isValid() async {
-    await assertNoDiagnostics('''$_testHeader
-Future<void> check(Store<AppState> store) async {
-  await store.dispatch(AsyncAction());
-  expect(store.state, 1);
-}
-''');
-  }
-
   Future<void> test_awaitInBetween_isValid() async {
     await assertNoDiagnostics('''$_testHeader
 Future<void> check(Store<AppState> store) async {

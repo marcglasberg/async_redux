@@ -2,6 +2,9 @@ import 'package:async_redux/async_redux.dart';
 import 'package:bdd_framework/bdd_framework.dart';
 import 'package:flutter_test/flutter_test.dart' hide Retry;
 
+// Cross-type ordering tests below explicitly share this complete queue key.
+const _sharedQueue = 'sequential-mixin-test';
+
 /// Records the order in which things happen, so tests can assert on it.
 List<String> log = [];
 
@@ -24,8 +27,8 @@ void main() {
       .run((_) async {
     var store = Store<State>(initialState: State(0));
 
-    var slow = store.dispatch(SlowAction('A', millis: 60));
-    var fast = store.dispatch(SlowAction('B', millis: 1));
+    var slow = store.dispatchAndWait(SlowAction('A', millis: 60));
+    var fast = store.dispatchAndWait(SlowAction('B', millis: 1));
 
     await Future.wait([slow as Future, fast as Future]);
 
@@ -63,7 +66,7 @@ void main() {
 
   Bdd(feature)
       .scenario('Dispatch order is preserved for many actions of different types.')
-      .given('Several actions of different types, all with Sequential.')
+      .given('Different action types explicitly sharing a Sequential queue.')
       .when('They are dispatched in quick succession, some from a later event-loop turn.')
       .then('They run strictly in the order they were dispatched.')
       .run((_) async {
@@ -74,14 +77,14 @@ void main() {
 
     var futures = <Future>[];
     for (int i = 0; i < 4; i++) {
-      futures.add(store.dispatch(SlowAction('$i', millis: durations[i])) as Future);
-      futures.add(store.dispatch(OtherAction('x$i', millis: durations[i + 4])) as Future);
+      futures.add(store.dispatchAndWait(SlowAction('$i', millis: durations[i])));
+      futures.add(store.dispatchAndWait(OtherAction('x$i', millis: durations[i + 4])));
     }
 
     // Some more dispatches after an async gap, while the first ones are running.
     await Future.delayed(const Duration(milliseconds: 10));
-    futures.add(store.dispatch(SlowAction('late1', millis: 1)) as Future);
-    futures.add(store.dispatch(OtherAction('late2', millis: 1)) as Future);
+    futures.add(store.dispatchAndWait(SlowAction('late1', millis: 1)));
+    futures.add(store.dispatchAndWait(OtherAction('late2', millis: 1)));
 
     await Future.wait(futures);
 
@@ -109,9 +112,9 @@ void main() {
       .run((_) async {
     var store = Store<State>(initialState: State(0));
 
-    var f1 = store.dispatch(KeyedAction('A1', key: 'A', millis: 50)) as Future;
-    var f2 = store.dispatch(KeyedAction('B1', key: 'B', millis: 1)) as Future;
-    var f3 = store.dispatch(KeyedAction('A2', key: 'A', millis: 1)) as Future;
+    var f1 = store.dispatchAndWait(KeyedAction('A1', key: 'A', millis: 50));
+    var f2 = store.dispatchAndWait(KeyedAction('B1', key: 'B', millis: 1));
+    var f3 = store.dispatchAndWait(KeyedAction('A2', key: 'A', millis: 1));
 
     await Future.wait([f1, f2, f3]);
 
@@ -200,9 +203,9 @@ void main() {
       .run((_) async {
     var store = Store<State>(initialState: State(0));
 
-    var f1 = store.dispatch(SlowAction('A', millis: 30)) as Future;
-    var f2 = store.dispatch(OverridesBeforeAfterAction('O')) as Future;
-    var f3 = store.dispatch(SlowAction('B', millis: 1)) as Future;
+    var f1 = store.dispatchAndWait(SlowAction('A', millis: 30));
+    var f2 = store.dispatchAndWait(OverridesBeforeAfterAction('O'));
+    var f3 = store.dispatchAndWait(SlowAction('B', millis: 1));
 
     await Future.wait([f1, f2, f3]);
 
@@ -233,8 +236,8 @@ void main() {
     var actionA = SlowAction('A', millis: 30);
     var actionB = SlowAction('B', millis: 1);
 
-    var f1 = store.dispatch(actionA) as Future;
-    var f2 = store.dispatch(actionB) as Future;
+    var f1 = store.dispatchAndWait(actionA);
+    var f2 = store.dispatchAndWait(actionB);
 
     expect(store.isWaiting(SlowAction), isTrue);
     expect(actionA.isWaitingInSequentialQueue, isFalse);
@@ -303,9 +306,9 @@ void main() {
       .run((_) async {
     var store = Store<State>(initialState: State(0));
 
-    var f1 = store.dispatch(SlowAction('A', millis: 40)) as Future;
+    var f1 = store.dispatchAndWait(SlowAction('A', millis: 40));
     store.internalMixinProps.clear();
-    var f2 = store.dispatch(SlowAction('B', millis: 1)) as Future;
+    var f2 = store.dispatchAndWait(SlowAction('B', millis: 1));
 
     await Future.wait([f1, f2]);
 
@@ -386,9 +389,9 @@ void main() {
     var store = Store<State>(initialState: State(0));
     store.options.hasConnection = () async => true;
 
-    var f1 = store.dispatch(SlowAction('A', millis: 30)) as Future;
+    var f1 = store.dispatchAndWait(SlowAction('A', millis: 30));
     var f2 = store.dispatchAndWait(InternetThenSequentialAction('I'));
-    var f3 = store.dispatch(SlowAction('B', millis: 1)) as Future;
+    var f3 = store.dispatchAndWait(SlowAction('B', millis: 1));
     await Future.wait([f1, f2, f3]);
 
     expect(log, ['A start', 'A end', 'I check', 'I reduce', 'B start', 'B end']);
@@ -419,9 +422,9 @@ void main() {
     var store = Store<State>(initialState: State(0));
     store.options.hasConnection = () async => true;
 
-    var f1 = store.dispatch(SlowAction('A', millis: 30)) as Future;
+    var f1 = store.dispatchAndWait(SlowAction('A', millis: 30));
     var f2 = store.dispatchAndWait(SequentialThenInternetAction('I'));
-    var f3 = store.dispatch(SlowAction('B', millis: 1)) as Future;
+    var f3 = store.dispatchAndWait(SlowAction('B', millis: 1));
     await Future.wait([f1, f2, f3]);
 
     expect(log, ['A start', 'A end', 'I check', 'I reduce', 'B start', 'B end']);
@@ -476,10 +479,10 @@ void main() {
     var store = Store<State>(initialState: State(0));
 
     var futures = <Future>[
-      store.dispatch(SlowAction('A', millis: 20)) as Future,
+      store.dispatchAndWait(SlowAction('A', millis: 20)),
       for (int i = 0; i < 3; i++) store.dispatchAndWait(NonReentrantThenSequentialAction()),
       for (int i = 0; i < 3; i++) store.dispatchAndWait(SequentialThenNonReentrantAction()),
-      store.dispatch(SlowAction('B', millis: 1)) as Future,
+      store.dispatchAndWait(SlowAction('B', millis: 1)),
     ];
     await Future.wait(futures);
 
@@ -502,12 +505,12 @@ void main() {
     var store = Store<State>(initialState: State(0));
 
     var futures = <Future>[
-      store.dispatch(SlowAction('A', millis: 20)) as Future,
+      store.dispatchAndWait(SlowAction('A', millis: 20)),
       store.dispatchAndWait(ThrottleThenSequentialAction()),
       store.dispatchAndWait(ThrottleThenSequentialAction()),
       store.dispatchAndWait(SequentialThenThrottleAction()),
       store.dispatchAndWait(SequentialThenThrottleAction()),
-      store.dispatch(SlowAction('B', millis: 1)) as Future,
+      store.dispatchAndWait(SlowAction('B', millis: 1)),
     ];
     await Future.wait(futures);
 
@@ -749,6 +752,9 @@ class State {
 
 /// Logs start/end and takes [millis] to finish.
 class SlowAction extends ReduxAction<State> with Sequential {
+  @override
+  Object computeSequentialKey() => _sharedQueue;
+
   final String name;
   final int millis;
 
@@ -763,8 +769,11 @@ class SlowAction extends ReduxAction<State> with Sequential {
   }
 }
 
-/// A different type, sharing the default (null) queue with [SlowAction].
+/// A different type explicitly sharing the complete key with [SlowAction].
 class OtherAction extends ReduxAction<State> with Sequential {
+  @override
+  Object computeSequentialKey() => _sharedQueue;
+
   final String name;
   final int millis;
 
@@ -787,7 +796,7 @@ class KeyedAction extends ReduxAction<State> with Sequential {
   KeyedAction(this.name, {required this.key, required this.millis});
 
   @override
-  Object? sequentialKeyParams() => key;
+  Object computeSequentialKey() => key;
 
   @override
   Future<State?> reduce() async {
@@ -799,6 +808,9 @@ class KeyedAction extends ReduxAction<State> with Sequential {
 }
 
 class FailingAction extends ReduxAction<State> with Sequential {
+  @override
+  Object computeSequentialKey() => _sharedQueue;
+
   final String name;
 
   FailingAction(this.name);
@@ -812,6 +824,9 @@ class FailingAction extends ReduxAction<State> with Sequential {
 }
 
 class AbortInBeforeAction extends ReduxAction<State> with Sequential {
+  @override
+  Object computeSequentialKey() => _sharedQueue;
+
   final String name;
 
   AbortInBeforeAction(this.name);
@@ -842,6 +857,9 @@ class AbortDispatchAction extends ReduxAction<State> with Sequential {
 }
 
 class OverridesBeforeAfterAction extends ReduxAction<State> with Sequential {
+  @override
+  Object computeSequentialKey() => _sharedQueue;
+
   final String name;
 
   OverridesBeforeAfterAction(this.name);
@@ -870,6 +888,9 @@ class OverridesBeforeAfterAction extends ReduxAction<State> with Sequential {
 
 class ParentAction extends ReduxAction<State> with Sequential {
   @override
+  Object computeSequentialKey() => _sharedQueue;
+
+  @override
   Future<State?> reduce() async {
     log.add('parent start');
     // Note: We must NOT `await dispatchAndWait(ChildAction())` here,
@@ -883,6 +904,9 @@ class ParentAction extends ReduxAction<State> with Sequential {
 }
 
 class ChildAction extends ReduxAction<State> with Sequential {
+  @override
+  Object computeSequentialKey() => _sharedQueue;
+
   @override
   Future<State?> reduce() async {
     log.add('child start');
@@ -898,6 +922,9 @@ class SyncReducerAction extends ReduxAction<State> with Sequential {
 }
 
 class RetryOnceAction extends ReduxAction<State> with Retry, Sequential {
+  @override
+  Object computeSequentialKey() => _sharedQueue;
+
   int _attempt = 0;
 
   @override
@@ -915,6 +942,9 @@ class RetryOnceAction extends ReduxAction<State> with Retry, Sequential {
 
 class InternetThenSequentialAction extends ReduxAction<State>
     with CheckInternet, Sequential {
+  @override
+  Object computeSequentialKey() => _sharedQueue;
+
   final String name;
 
   InternetThenSequentialAction(this.name);
@@ -934,6 +964,9 @@ class InternetThenSequentialAction extends ReduxAction<State>
 
 class SequentialThenInternetAction extends ReduxAction<State>
     with Sequential, CheckInternet {
+  @override
+  Object computeSequentialKey() => _sharedQueue;
+
   final String name;
 
   SequentialThenInternetAction(this.name);
@@ -953,6 +986,9 @@ class SequentialThenInternetAction extends ReduxAction<State>
 
 class AbortInternetThenSequentialAction extends ReduxAction<State>
     with AbortWhenNoInternet, Sequential {
+  @override
+  Object computeSequentialKey() => _sharedQueue;
+
   final String name;
 
   AbortInternetThenSequentialAction(this.name);
@@ -972,6 +1008,9 @@ class AbortInternetThenSequentialAction extends ReduxAction<State>
 
 class SequentialThenAbortInternetAction extends ReduxAction<State>
     with Sequential, AbortWhenNoInternet {
+  @override
+  Object computeSequentialKey() => _sharedQueue;
+
   final String name;
 
   SequentialThenAbortInternetAction(this.name);
@@ -992,6 +1031,9 @@ class SequentialThenAbortInternetAction extends ReduxAction<State>
 class NonReentrantThenSequentialAction extends ReduxAction<State>
     with NonReentrant, Sequential {
   @override
+  Object computeSequentialKey() => _sharedQueue;
+
+  @override
   Future<State?> reduce() async {
     log.add('NR1 reduce');
     await Future.delayed(const Duration(milliseconds: 5));
@@ -1001,6 +1043,9 @@ class NonReentrantThenSequentialAction extends ReduxAction<State>
 
 class SequentialThenNonReentrantAction extends ReduxAction<State>
     with Sequential, NonReentrant {
+  @override
+  Object computeSequentialKey() => _sharedQueue;
+
   @override
   Future<State?> reduce() async {
     log.add('NR2 reduce');
@@ -1012,6 +1057,9 @@ class SequentialThenNonReentrantAction extends ReduxAction<State>
 class ThrottleThenSequentialAction extends ReduxAction<State>
     with Throttle, Sequential {
   @override
+  Object computeSequentialKey() => _sharedQueue;
+
+  @override
   Future<State?> reduce() async {
     log.add('T1 reduce');
     await Future.delayed(const Duration(milliseconds: 5));
@@ -1021,6 +1069,9 @@ class ThrottleThenSequentialAction extends ReduxAction<State>
 
 class SequentialThenThrottleAction extends ReduxAction<State>
     with Sequential, Throttle {
+  @override
+  Object computeSequentialKey() => _sharedQueue;
+
   @override
   Future<State?> reduce() async {
     log.add('T2 reduce');
@@ -1037,7 +1088,7 @@ class DiscardingFailAction extends ReduxAction<State> with Sequential {
   DiscardingFailAction(this.name, {this.key});
 
   @override
-  Object? sequentialKeyParams() => key;
+  Object computeSequentialKey() => key ?? _sharedQueue;
 
   @override
   bool discardQueueOnError(Object error) => true;
@@ -1052,6 +1103,9 @@ class DiscardingFailAction extends ReduxAction<State> with Sequential {
 
 /// Aborts in `before`, and discards the queue only for real errors.
 class DiscardingAbortInBeforeAction extends ReduxAction<State> with Sequential {
+  @override
+  Object computeSequentialKey() => _sharedQueue;
+
   final String name;
 
   DiscardingAbortInBeforeAction(this.name);

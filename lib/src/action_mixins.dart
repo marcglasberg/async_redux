@@ -241,8 +241,17 @@ mixin NonReentrant<St> on ReduxAction<St> {
   /// Now `SaveItem('A')` and `SaveItem('B')` can run in parallel,
   /// but two concurrent dispatches of `SaveItem('A')` will not both run.
   ///
+  /// This is the usual customization point. Keep [computeNonReentrantKey] unchanged
+  /// to retain automatic inclusion of [runtimeType]. Return stable immutable
+  /// values with suitable `==` and `hashCode`. For multiple parameters, use a
+  /// record such as `(userId, itemId)`, not a newly allocated List.
   Object? nonReentrantKeyParams() => null;
 
+  /// Advanced customization of the complete key. Normally, override
+  /// [nonReentrantKeyParams] instead. Overriding this method replaces the automatic
+  /// inclusion of [runtimeType] and the call to [nonReentrantKeyParams],
+  /// unless your override includes them explicitly.
+  ///
   /// By default the non-reentrant key combines the action [runtimeType]
   /// with [nonReentrantKeyParams]. Override this method if you want
   /// different action types to share the same non-reentrant key.
@@ -252,7 +261,7 @@ mixin NonReentrant<St> on ReduxAction<St> {
   ///   final String userId;
   ///   SaveUser(this.userId);
   ///
-  ///   Object? computeNonReentrantKey() => userId;
+  ///   Object computeNonReentrantKey() => userId;
   ///   ...
   /// }
   ///
@@ -260,7 +269,7 @@ mixin NonReentrant<St> on ReduxAction<St> {
   ///   final String userId;
   ///   DeleteUser(this.userId);
   ///
-  ///   Object? computeNonReentrantKey() => userId;
+  ///   Object computeNonReentrantKey() => userId;
   ///   ...
   /// }
   /// ```
@@ -978,8 +987,17 @@ mixin OptimisticCommand<St> on ReduxAction<St> {
   /// Now `SaveItem('A')` and `SaveItem('B')` can run in parallel,
   /// but two concurrent dispatches of `SaveItem('A')` will not both run.
   ///
+  /// This is the usual customization point. Keep [computeNonReentrantKey] unchanged
+  /// to retain automatic inclusion of [runtimeType]. Return stable immutable
+  /// values with suitable `==` and `hashCode`. For multiple parameters, use a
+  /// record such as `(userId, itemId)`, not a newly allocated List.
   Object? nonReentrantKeyParams() => null;
 
+  /// Advanced customization of the complete key. Normally, override
+  /// [nonReentrantKeyParams] instead. Overriding this method replaces the automatic
+  /// inclusion of [runtimeType] and the call to [nonReentrantKeyParams],
+  /// unless your override includes them explicitly.
+  ///
   /// By default the non-reentrant key combines the action [runtimeType]
   /// with [nonReentrantKeyParams]. Override this method if you want
   /// different action types to share the same non-reentrant key.
@@ -989,7 +1007,7 @@ mixin OptimisticCommand<St> on ReduxAction<St> {
   ///   final String userId;
   ///   SaveUser(this.userId);
   ///
-  ///   Object? computeNonReentrantKey() => userId;
+  ///   Object computeNonReentrantKey() => userId;
   ///   ...
   /// }
   ///
@@ -997,7 +1015,7 @@ mixin OptimisticCommand<St> on ReduxAction<St> {
   ///   final String userId;
   ///   DeleteUser(this.userId);
   ///
-  ///   Object? computeNonReentrantKey() => userId;
+  ///   Object computeNonReentrantKey() => userId;
   ///   ...
   /// }
   /// ```
@@ -1254,7 +1272,7 @@ mixin OptimisticCommand<St> on ReduxAction<St> {
 /// ```dart
 /// class LoadInformation extends ReduxAction<AppState> with Throttle {
 ///
-///   int throttle = 5000;
+///   Duration throttle = const Duration(milliseconds: 5000);
 ///
 ///   Future<AppState> reduce() async {
 ///     var information = await loadInformation();
@@ -1263,12 +1281,12 @@ mixin OptimisticCommand<St> on ReduxAction<St> {
 /// }
 /// ```
 ///
-/// The [throttle] value is given in milliseconds, and the default is 1000
-/// milliseconds (1 second). You can override this default:
+/// The [throttle] value is a Duration, defaulting to 1 second. You can override this
+/// default:
 ///
 /// ```dart
 /// class MyAction extends ReduxAction<AppState> with Throttle {
-///    int throttle = 500; // Here!
+///    Duration throttle = const Duration(milliseconds: 500); // Here!
 ///    ...
 /// }
 /// ```
@@ -1285,7 +1303,7 @@ mixin OptimisticCommand<St> on ReduxAction<St> {
 ///
 ///    bool get ignoreThrottle => force; // Here!
 ///
-///    int throttle = 500;
+///    Duration throttle = const Duration(milliseconds: 500);
 ///    ...
 /// }
 /// ```
@@ -1365,7 +1383,7 @@ mixin OptimisticCommand<St> on ReduxAction<St> {
 ///
 mixin Throttle<St> on ReduxAction<St> {
   //
-  int get throttle => 1000; // Milliseconds
+  Duration get throttle => const Duration(milliseconds: 1000);
 
   bool get removeLockOnError => false;
 
@@ -1421,12 +1439,12 @@ mixin Throttle<St> on ReduxAction<St> {
 /// a key, but rather after they've stopped typing for a certain amount of time.
 ///
 ///
-/// The [debounce] value is given in milliseconds, and the default is 333
-/// milliseconds (1/3 of a second). You can override this default:
+/// The [debounce] value is a Duration, defaulting to 333 milliseconds. You can override
+/// this default:
 ///
 /// ```dart
 /// class MyAction extends ReduxAction<AppState> with Debounce {
-///    final int debounce = 1000; // Here!
+///    final Duration debounce = const Duration(milliseconds: 1000); // Here!
 ///    ...
 /// }
 /// ```
@@ -1476,7 +1494,7 @@ mixin Throttle<St> on ReduxAction<St> {
 ///
 mixin Debounce<St> on ReduxAction<St> {
   //
-  int get debounce => 333; // Milliseconds
+  Duration get debounce => const Duration(milliseconds: 333);
 
   /// The default lock for debouncing is the action's [runtimeType],
   /// meaning it will debounce the dispatch of actions of the same type.
@@ -1812,7 +1830,7 @@ mixin UnlimitedRetryCheckInternet<St> on ReduxAction<St> {
 ///
 /// ## Configuring how long data stays fresh
 ///
-/// The [freshFor] value is given in milliseconds. The default is `1000`
+/// The [freshFor] value is a Duration. The default is one second, or 1000
 /// (1 second).
 ///
 /// To keep the data fresh for 5 seconds:
@@ -1820,7 +1838,7 @@ mixin UnlimitedRetryCheckInternet<St> on ReduxAction<St> {
 ///
 /// ```dart
 /// class LoadInformation extends ReduxAction<AppState> with Fresh {
-///    int freshFor = 5000; // Here!
+///    Duration freshFor = const Duration(milliseconds: 5000); // Here!
 ///    ...
 /// }
 /// ```
@@ -1926,7 +1944,7 @@ mixin UnlimitedRetryCheckInternet<St> on ReduxAction<St> {
 ///
 mixin Fresh<St> on ReduxAction<St> {
   //
-  int get freshFor => 1000; // Milliseconds
+  Duration get freshFor => const Duration(milliseconds: 1000);
 
   bool get ignoreFresh => false;
 
@@ -1990,14 +2008,23 @@ mixin Fresh<St> on ReduxAction<St> {
   /// See also:
   /// - [computeFreshKey] if you want full control over how the key is built.
   ///
+  /// This is the usual customization point. Keep [computeFreshKey] unchanged
+  /// to retain automatic inclusion of [runtimeType]. Return stable immutable
+  /// values with suitable `==` and `hashCode`. For multiple parameters, use a
+  /// record such as `(userId, itemId)`, not a newly allocated List.
   Object? freshKeyParams() => null;
 
+  /// Advanced customization of the complete key. Normally, override
+  /// [freshKeyParams] instead. Overriding this method replaces the automatic
+  /// inclusion of [runtimeType] and the call to [freshKeyParams],
+  /// unless your override includes them explicitly.
+  ///
   /// In most cases you want to use the default fresh-key computation, which
   /// combines the action's [runtimeType] with the value returned by
   /// [freshKeyParams]:
   ///
   /// ```dart
-  /// Object? computeFreshKey() => (runtimeType, freshKeyParams());
+  /// Object computeFreshKey() => (runtimeType, freshKeyParams());
   /// ```
   ///
   /// However, if you want different action types to share the same fresh
@@ -2006,16 +2033,16 @@ mixin Fresh<St> on ReduxAction<St> {
   ///
   /// ```dart
   /// // The fresh-key is only the url, without the runtimeType.
-  /// Object? computeFreshKey() => url;
+  /// Object computeFreshKey() => url;
   ///
   /// // The fresh-key is a pair of values, without the runtimeType.
-  /// Object? computeFreshKey() => (userId, cartId);
+  /// Object computeFreshKey() => (userId, cartId);
   ///
   /// // The fresh-key is a constant string.
-  /// Object? computeFreshKey() => 'myKey';
+  /// Object computeFreshKey() => 'myKey';
   ///
   /// // The fresh-key is an enum value.
-  /// Object? computeFreshKey() => MyFreshnessKey.myKey;
+  /// Object computeFreshKey() => MyFreshnessKey.myKey;
   /// ```
   ///
   /// For example, suppose you have two different actions, and you want
@@ -2027,7 +2054,7 @@ mixin Fresh<St> on ReduxAction<St> {
   ///   LoadUserProfile(this.userId);
   ///
   ///   // The key is the userId only, without the runtimeType.
-  ///   Object? computeFreshKey() => userId;
+  ///   Object computeFreshKey() => userId;
   ///   ...
   /// }
   ///
@@ -2036,7 +2063,7 @@ mixin Fresh<St> on ReduxAction<St> {
   ///   LoadUserSettings(this.userId);
   ///
   ///   // The key is the userId only, without the runtimeType.
-  ///   Object? computeFreshKey() => userId;
+  ///   Object computeFreshKey() => userId;
   ///   ...
   /// }
   /// ```
@@ -2410,8 +2437,17 @@ mixin OptimisticSync<St, T> on ReduxAction<St> {
   /// See also: [computeOptimisticSyncKey], which uses this method by default to
   /// build the key.
   ///
+  /// This is the usual customization point. Keep [computeOptimisticSyncKey] unchanged
+  /// to retain automatic inclusion of [runtimeType]. Return stable immutable
+  /// values with suitable `==` and `hashCode`. For multiple parameters, use a
+  /// record such as `(userId, itemId)`, not a newly allocated List.
   Object? optimisticSyncKeyParams() => null;
 
+  /// Advanced customization of the complete key. Normally, override
+  /// [optimisticSyncKeyParams] instead. Overriding this method replaces the automatic
+  /// inclusion of [runtimeType] and the call to [optimisticSyncKeyParams],
+  /// unless your override includes them explicitly.
+  ///
   /// By default the coalescing key combines the action [runtimeType]
   /// with [optimisticSyncKeyParams]. Override this method if you want
   /// different action types to share the same coalescing key.
@@ -2994,8 +3030,17 @@ mixin OptimisticSyncWithPush<St, T> on ReduxAction<St> {
   /// See also: [computeOptimisticSyncKey], which uses this method by default to
   /// build the key.
   ///
+  /// This is the usual customization point. Keep [computeOptimisticSyncKey] unchanged
+  /// to retain automatic inclusion of [runtimeType]. Return stable immutable
+  /// values with suitable `==` and `hashCode`. For multiple parameters, use a
+  /// record such as `(userId, itemId)`, not a newly allocated List.
   Object? optimisticSyncKeyParams() => null;
 
+  /// Advanced customization of the complete key. Normally, override
+  /// [optimisticSyncKeyParams] instead. Overriding this method replaces the automatic
+  /// inclusion of [runtimeType] and the call to [optimisticSyncKeyParams],
+  /// unless your override includes them explicitly.
+  ///
   /// By default the coalescing key combines the action [runtimeType]
   /// with [optimisticSyncKeyParams]. Override this method if you want
   /// different action types to share the same coalescing key.
@@ -3520,8 +3565,17 @@ mixin ServerPush<St> on ReduxAction<St> {
 
   /// Same meaning as in [OptimisticSyncWithPush]:
   /// the params that differentiate keys.
+  /// This is the usual customization point. Keep [computeOptimisticSyncKey] unchanged
+  /// to retain automatic inclusion of [associatedAction]. Return stable immutable
+  /// values with suitable `==` and `hashCode`. For multiple parameters, use a
+  /// record such as `(userId, itemId)`, not a newly allocated List.
   Object? optimisticSyncKeyParams() => null;
 
+  /// Advanced customization of the complete key. Normally, override
+  /// [optimisticSyncKeyParams] instead. Overriding this method replaces the automatic
+  /// inclusion of [associatedAction] and the call to [optimisticSyncKeyParams],
+  /// unless your override includes them explicitly.
+  ///
   /// Must match the [OptimisticSyncWithPush] action key computation.
   /// Default: (associatedActionType, optimisticSyncKeyParams)
   Object computeOptimisticSyncKey() => (associatedAction(), optimisticSyncKeyParams());
@@ -4071,8 +4125,17 @@ mixin Polling<St> on ReduxAction<St> {
   ///
   /// When [pollingKeyParams] returns `null` (the default), the key is
   /// just the action type.
+  /// This is the usual customization point. Keep [computePollingKey] unchanged
+  /// to retain automatic inclusion of [runtimeType]. Return stable immutable
+  /// values with suitable `==` and `hashCode`. For multiple parameters, use a
+  /// record such as `(userId, itemId)`, not a newly allocated List.
   Object? pollingKeyParams() => null;
 
+  /// Advanced customization of the complete key. Normally, override
+  /// [pollingKeyParams] instead. Overriding this method replaces the automatic
+  /// inclusion of [runtimeType] and the call to [pollingKeyParams],
+  /// unless your override includes them explicitly.
+  ///
   /// Returns the key used to identify this action's polling timer.
   ///
   /// The default combines [runtimeType] with [pollingKeyParams]:
@@ -4109,9 +4172,9 @@ mixin Polling<St> on ReduxAction<St> {
   }
 }
 
-/// Mixin [Sequential] makes actions run one at a time, in the exact
-/// order they were dispatched. Just add `with Sequential` to your
-/// actions. For example:
+/// Mixin [Sequential] makes actions in the same queue run one at a time,
+/// in dispatch order. Each action type has its own queue by default.
+/// Add `with Sequential` to your actions. For example:
 ///
 /// ```dart
 /// class SaveItem extends ReduxAction<AppState> with Sequential {
@@ -4125,14 +4188,13 @@ mixin Polling<St> on ReduxAction<St> {
 /// }
 /// ```
 ///
-/// All actions that use this mixin share a single FIFO queue (first in, first
-/// out). When an action is dispatched, it takes its place at the end of the
-/// queue, and then waits until every action dispatched before it has finished.
+/// By default, each action type has its own FIFO queue (first in, first out)
+/// within a store. An action waits until earlier actions in its queue finish.
 /// Only then does it run its `before`, `reduce` and `after` methods.
 ///
-/// This works across all participating action types: if `SaveItem` and
-/// `DeleteItem` both use the mixin, they wait for each other. Two actions of
-/// the same type also enter the queue and run one after the other.
+/// Two `SaveItem` actions wait for each other. `SaveItem` and `DeleteItem` use
+/// independent queues unless both explicitly override [computeSequentialKey]
+/// to return the same complete key.
 ///
 /// The queue position is reserved synchronously, at the moment `dispatch` is
 /// called, before any asynchronous gap. This guarantees the run order is the
@@ -4151,11 +4213,10 @@ mixin Polling<St> on ReduxAction<St> {
 ///
 /// # Keys: multiple independent queues
 ///
-/// By default, all actions that use this mixin share ONE queue, whose key is
-/// `null`. If you want independent queues, override [sequentialKeyParams]
-/// to return any object. Actions with the same key wait for each other, while
-/// actions with different keys run in parallel. For example, here each user
-/// has its own queue, so the actions of different users don't block each other:
+/// The default complete key is `(runtimeType, sequentialKeyParams())`.
+/// [sequentialKeyParams] returns `null` by default. Override it for the usual
+/// customization: separate instances of the SAME TYPE by an entity ID, while
+/// keeping the automatic action-type isolation. For example:
 ///
 /// ```dart
 /// class SaveUser extends ReduxAction<AppState> with Sequential {
@@ -4165,18 +4226,25 @@ mixin Polling<St> on ReduxAction<St> {
 ///   Object? sequentialKeyParams() => userId;
 ///   ...
 /// }
-///
-/// class DeleteUser extends ReduxAction<AppState> with Sequential {
-///   final String userId;
-///   DeleteUser(this.userId);
-///
-///   Object? sequentialKeyParams() => userId;
-///   ...
-/// }
 /// ```
 ///
-/// With this setup, `SaveUser('A')` and `DeleteUser('A')` run one after the
-/// other, but `SaveUser('A')` and `SaveUser('B')` may run at the same time.
+/// Two `SaveUser('A')` actions wait for each other. `SaveUser('B')` has its own
+/// queue. A different action type has its own queue even with the same user ID.
+/// For multiple parameters, return a record such as `(userId, organizationId)`.
+/// Use stable immutable values with suitable `==` and `hashCode`, not a new List.
+///
+/// Sharing a queue across action types is an advanced customization. Override
+/// [computeSequentialKey] in both actions to return the same complete key:
+///
+/// ```dart
+/// // In both SaveUser and DeleteUser:
+/// Object computeSequentialKey() => ('userChanges', userId);
+/// ```
+///
+/// Now `SaveUser('A')` and `DeleteUser('A')` wait for each other. Overriding the
+/// complete key replaces the automatic inclusion of `runtimeType` and the call
+/// to `sequentialKeyParams()`, unless your override includes them explicitly.
+/// To give all participating types one queue, return the same constant key.
 ///
 /// Keys are removed from memory as soon as their queue becomes empty.
 ///
@@ -4210,6 +4278,8 @@ mixin Polling<St> on ReduxAction<St> {
 ///
 /// ```dart
 /// class Parent extends ReduxAction<AppState> with Sequential {
+///   Object computeSequentialKey() => 'shared';
+///
 ///   Future<AppState?> reduce() async {
 ///     // WRONG: `Child` enters the queue behind `Parent`, and waits for
 ///     // `Parent` to finish. But `Parent` waits for `Child` here. Deadlock!
@@ -4218,10 +4288,16 @@ mixin Polling<St> on ReduxAction<St> {
 ///   }
 /// }
 ///
-/// class Child extends ReduxAction<AppState> with Sequential { ... }
+/// class Child extends ReduxAction<AppState> with Sequential {
+///   Object computeSequentialKey() => 'shared';
+///   ...
+/// }
 /// ```
 ///
-/// The same applies to any other way of waiting for a queued action, such as
+/// Without the explicit shared key above, these two different types would use
+/// separate queues and the parent could await the child normally.
+///
+/// The same applies to any other way of waiting for an action in the SAME queue, such as
 /// `waitActionType(Child)`, `waitAllActions`, or a `waitCondition` that only
 /// becomes true after `Child` runs.
 ///
@@ -4318,31 +4394,38 @@ mixin Polling<St> on ReduxAction<St> {
 ///
 mixin Sequential<St> on ReduxAction<St> {
   //
-  /// By default, all actions that use this mixin share a single queue, whose
-  /// key is `null`. Override this method to return a different key, so that
-  /// only actions with the same key wait for each other. The returned value
-  /// is used as the queue key itself.
-  ///
-  /// For example, here each user has its own queue:
+  /// The usual customization point for separating instances of the SAME TYPE.
+  /// The default returns `null`, so all instances of that type share one queue.
+  /// Override this to return an entity ID; [computeSequentialKey] automatically
+  /// combines it with [runtimeType]. For example:
   ///
   /// ```dart
-  /// class SaveUser extends ReduxAction<AppState> with Sequential {
-  ///   final String userId;
-  ///   SaveUser(this.userId);
+  /// Object? sequentialKeyParams() => userId;
   ///
-  ///   Object? sequentialKeyParams() => userId;
-  ///   ...
-  /// }
+  /// // For multiple parameters, use a record, not a newly allocated List.
+  /// Object? sequentialKeyParams() => (userId, organizationId);
   /// ```
   ///
-  /// You may also return the [runtimeType], so that only actions of the same
-  /// type wait for each other:
-  ///
-  /// ```dart
-  /// Object? sequentialKeyParams() => runtimeType;
-  /// ```
-  ///
+  /// Keys must be stable immutable values with suitable `==` and `hashCode`.
+  /// Use [computeSequentialKey] only when customizing the complete queue key,
+  /// for example to share a queue across different action types.
   Object? sequentialKeyParams() => null;
+
+  /// Advanced customization of the complete queue key.
+  /// The default combines [runtimeType] with [sequentialKeyParams]. Normally,
+  /// override [sequentialKeyParams] and keep this implementation unchanged.
+  ///
+  /// Overriding this method replaces the automatic inclusion of [runtimeType]
+  /// and the call to [sequentialKeyParams], unless you include them explicitly.
+  /// To share a queue across action types, return the same complete key in each:
+  ///
+  /// ```dart
+  /// Object computeSequentialKey() => ('userChanges', userId);
+  /// ```
+  ///
+  /// Return the same constant key in all participating types for one shared queue.
+  /// The store computes and captures this key once, when reserving the queue slot.
+  Object computeSequentialKey() => (runtimeType, sequentialKeyParams());
 
   /// Called when this action finishes with an error, with that error. Return
   /// `true` to abort all the actions that are currently waiting in the same

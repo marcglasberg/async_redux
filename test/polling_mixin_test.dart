@@ -911,7 +911,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     expect(
-      () => store.dispatch(PollingWithRetryAction(poll: Poll.once)),
+      () => store.dispatchAndWait(PollingWithRetryAction(poll: Poll.once)),
       throwsA(isA<AssertionError>().having(
         (e) => e.message,
         'message',
@@ -933,7 +933,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     expect(
-      () => store.dispatch(PollingWithUnlimitedRetriesAction(poll: Poll.once)),
+      () => store.dispatchAndWait(PollingWithUnlimitedRetriesAction(poll: Poll.once)),
       throwsA(isA<AssertionError>().having(
         (e) => e.message,
         'message',
@@ -955,7 +955,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     expect(
-      () => store.dispatch(PollingWithDebounceAction(poll: Poll.once)),
+      () => store.dispatchAndWait(PollingWithDebounceAction(poll: Poll.once)),
       throwsA(isA<AssertionError>().having(
         (e) => e.message,
         'message',
@@ -977,7 +977,8 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     expect(
-      () => store.dispatch(PollingWithUnlimitedRetryCheckInternetAction(poll: Poll.once)),
+      () => store.dispatchAndWait(
+          PollingWithUnlimitedRetryCheckInternetAction(poll: Poll.once)),
       throwsA(isA<AssertionError>().having(
         (e) => e.message,
         'message',
@@ -999,7 +1000,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     expect(
-      () => store.dispatch(PollingWithOptimisticCommandAction(poll: Poll.once)),
+      () => store.dispatchAndWait(PollingWithOptimisticCommandAction(poll: Poll.once)),
       throwsA(isA<AssertionError>().having(
         (e) => e.message,
         'message',
@@ -1021,7 +1022,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     expect(
-      () => store.dispatch(PollingWithOptimisticSyncAction(poll: Poll.once)),
+      () => store.dispatchAndWait(PollingWithOptimisticSyncAction(poll: Poll.once)),
       throwsA(isA<AssertionError>().having(
         (e) => e.message,
         'message',
@@ -1043,7 +1044,8 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     expect(
-      () => store.dispatch(PollingWithOptimisticSyncWithPushAction(poll: Poll.once)),
+      () => store.dispatchAndWait(
+          PollingWithOptimisticSyncWithPushAction(poll: Poll.once)),
       throwsA(isA<AssertionError>().having(
         (e) => e.message,
         'message',
@@ -1065,7 +1067,7 @@ void main() {
     var store = Store<AppState>(initialState: AppState(0));
 
     expect(
-      () => store.dispatch(PollingWithServerPushAction(poll: Poll.once)),
+      () => store.dispatchAndWait(PollingWithServerPushAction(poll: Poll.once)),
       throwsA(isA<AssertionError>().having(
         (e) => e.message,
         'message',
@@ -2238,7 +2240,7 @@ class RealClockThrottledPollAction extends ReduxAction<AppState>
   RealClockThrottledPollAction({required this.poll});
 
   @override
-  int get throttle => 200;
+  Duration get throttle => const Duration(milliseconds: 200);
 
   @override
   Duration get pollInterval => const Duration(milliseconds: 20);
@@ -2280,7 +2282,7 @@ class FreshWorker extends ReduxAction<AppState> with Fresh {
   static void reset() => FreshControllerAction.ticksDispatched = 0;
 
   @override
-  int get freshFor => 150;
+  Duration get freshFor => const Duration(milliseconds: 150);
 
   @override
   AppState reduce() => state.copy(count: state.count + 1);
@@ -2295,7 +2297,7 @@ class FreshPollAction extends ReduxAction<AppState> with Fresh, Polling {
   FreshPollAction({required this.poll});
 
   @override
-  int get freshFor => 250;
+  Duration get freshFor => const Duration(milliseconds: 250);
 
   @override
   Duration get pollInterval => const Duration(milliseconds: 20);
@@ -2537,7 +2539,7 @@ class ThrottledPollAction extends ReduxAction<AppState> with Throttle, Polling {
   ThrottledPollAction({required this.poll});
 
   @override
-  int get throttle => 1000;
+  Duration get throttle => const Duration(milliseconds: 1000);
 
   @override
   Duration get pollInterval => const Duration(milliseconds: 100);

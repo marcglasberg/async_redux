@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:async_redux/async_redux.dart';
-import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // Completion callbacks are intentional: these tests inspect pending dispatches.
@@ -34,7 +33,8 @@ void main() {
     final events = <int>[];
     final subscription = store.onChange.listen(events.add);
     var completed = false;
-    final pending = store.waitCondition((state) => state == 7, timeoutMillis: -1)
+    final pending = store.waitCondition((state) => state == 7,
+        timeout: const Duration(milliseconds: -1))
       ..then((_) => completed = true);
     final initialTimestamp = store.stateTimestamp;
     final before = DateTime.now().toUtc();
@@ -195,57 +195,6 @@ void main() {
     await store.teardown();
   });
 
-  test('dispatchAndWaitAllActions timeout starts after its own action finishes', () {
-    fakeAsync((clock) {
-      final store = Store<int>(initialState: 0);
-      final unrelated = _HeldIncrement(100);
-      store.dispatch(unrelated);
-      final own = _HeldIncrement(1);
-      Object? error;
-      store
-          .dispatchAndWaitAllActions(own, timeoutMillis: 5)
-          .then<void>(
-            (_) => fail('The unrelated action is still running'),
-            onError: (Object value) => error = value,
-          );
-      clock.elapse(const Duration(days: 1));
-      expect(error, isNull);
-      own.release();
-      clock.flushMicrotasks();
-      expect(store.state, 1);
-      clock.elapse(const Duration(milliseconds: 4));
-      expect(error, isNull);
-      clock.elapse(const Duration(milliseconds: 1));
-      expect(error, isA<TimeoutException>());
-      expect(unrelated.status.isCompleted, isFalse);
-      unrelated.release();
-      clock.flushMicrotasks();
-      expect(store.state, 101);
-      store.teardown();
-      clock.flushMicrotasks();
-    });
-  });
-
-  for (final notify in [false, true]) {
-    test('dispatchAndWaitAllActions forwards notify=$notify to its own action', () async {
-      final store = Store<int>(initialState: 0, syncStream: true);
-      final events = <int>[];
-      final subscription = store.onChange.listen(events.add);
-      final unrelated = _HeldIncrement(100);
-      final unrelatedCompletion = store.dispatchAndWait(unrelated, notify: false);
-      final own = _Increment(1);
-      final completion = store.dispatchAndWaitAllActions(own, notify: notify);
-      expect(store.state, 1);
-      expect(events, notify ? [1] : isEmpty);
-      unrelated.release();
-      expect(await completion, same(own.status));
-      await unrelatedCompletion;
-      expect(events, notify ? [1] : isEmpty);
-      await subscription.cancel();
-      await store.teardown();
-    });
-  }
-
   test('a reducer error preserves state and the previous state timestamp', () async {
     final store = Store<int>(initialState: 0);
     final timestamp = store.stateTimestamp;
@@ -256,72 +205,6 @@ void main() {
     expect(store.reduceCount, 1);
     await store.teardown();
   });
-
-  for (final defaultTimeout in [false, true]) {
-    test(
-      'dispatchAndWaitAllActions respects store/disabled timeout: $defaultTimeout',
-      () {
-        fakeAsync((clock) {
-          final store = Store<int>(
-            initialState: 0,
-            options: StoreOptions(defaultTimeoutMillis: 5),
-          );
-          final unrelated = _HeldIncrement(100);
-          store.dispatch(unrelated);
-          final own = _Increment(1);
-          ActionStatus? status;
-          Object? error;
-          store
-              .dispatchAndWaitAllActions(
-                own,
-                timeoutMillis: defaultTimeout ? null : -1,
-                notify: false,
-              )
-              .then<void>(
-                (value) => status = value,
-                onError: (Object value) => error = value,
-              );
-          clock.flushMicrotasks();
-          clock.elapse(const Duration(days: 1));
-          expect(status, isNull);
-          expect(error, defaultTimeout ? isA<TimeoutException>() : isNull);
-          unrelated.release();
-          clock.flushMicrotasks();
-          if (!defaultTimeout) expect(status, same(own.status));
-          expect(store.state, 101);
-          store.teardown();
-          clock.flushMicrotasks();
-        });
-      },
-    );
-  }
-
-  for (final outcome in ['ok', 'user error', 'aborted']) {
-    test(
-      'dispatchAndWaitAllActions preserves $outcome status while waiting for others',
-      () async {
-        final store = Store<int>(initialState: 0);
-        final unrelated = _HeldIncrement(100);
-        final unrelatedCompletion = store.dispatchAndWait(unrelated);
-        final own = _OutcomeAction(outcome);
-        var completed = false;
-        final completion = store.dispatchAndWaitAllActions(own).then((status) {
-          completed = true;
-          return status;
-        });
-        await pumpEventQueue();
-        expect(completed, isFalse);
-        unrelated.release();
-        final status = await completion;
-        await unrelatedCompletion;
-        expect(status.isDispatchAborted, outcome == 'aborted');
-        expect(status.isCompletedFailed, outcome == 'user error');
-        if (outcome != 'aborted') expect(status, same(own.status));
-        expect(store.actionsInProgress(), isEmpty);
-        await store.teardown();
-      },
-    );
-  }
 
   test('shutdown is idempotent and preserves props and the open stream', () async {
     final store = Store<int>(initialState: 0, props: {'kept': 1});
